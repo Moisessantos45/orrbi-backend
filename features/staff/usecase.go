@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
+	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
 	"orrbi/internal/shared/utils"
 	"strings"
@@ -373,5 +375,164 @@ func (uc *UseCase) RegisterCompany(ctx context.Context, actorAuthID uint64, inpu
 		CommercialName: commercialName,
 		LegalName:      legalName,
 		Status:         StatusCompanyApproved,
+	}, nil
+}
+
+func (uc *UseCase) ListCompanies(ctx context.Context, actorAuthID uint64, statusID uint64, search string, page int, pageSize int) (*PaginatedCompanies, error) {
+	if actorAuthID == 0 {
+		return nil, errorsx.BadRequest("ID de autenticación inválido")
+	}
+
+	actorRole, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
+	if err != nil {
+		return nil, err
+	}
+	if !IsAnyStaffRole(actorRole) {
+		return nil, errorsx.Forbidden("No tienes permisos para listar empresas")
+	}
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+
+	offset := (page - 1) * pageSize
+	items, total, err := uc.repo.ListCompanies(ctx, statusID, search, offset, pageSize)
+	if err != nil {
+		return nil, err
+	}
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	for i := range items {
+		if items[i].LogoSlug != "" {
+			items[i].LogoURL = utils.BuildEvidenceURL(items[i].LogoSlug)
+		}
+	}
+
+	return &PaginatedCompanies{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages,
+		},
+	}, nil
+}
+
+func (uc *UseCase) ReviewCompany(ctx context.Context, actorAuthID uint64, companyID uint64, input ReviewCompanyInput) error {
+	if actorAuthID == 0 || companyID == 0 {
+		return errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	actorRole, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
+	if err != nil {
+		return err
+	}
+	if !IsAnyStaffRole(actorRole) {
+		return errorsx.Forbidden("No tienes permisos para revisar empresas")
+	}
+
+	targetStatus := strings.ToLower(strings.TrimSpace(input.StatusName))
+	if !IsReviewableCompanyStatus(targetStatus) {
+		return errorsx.BadRequest("Estatus de revisión inválido; permitidos: en_revision, correcciones, aprobada, rechazada, suspendida")
+	}
+
+	comment := strings.TrimSpace(input.Comment)
+	if RequiresReviewComment(targetStatus) && comment == "" {
+		return errorsx.BadRequest("El comentario es obligatorio para correcciones, rechazo o suspensión")
+	}
+
+	currentStatusID, err := uc.repo.GetCompanyCurrentStatus(ctx, companyID)
+	if err != nil {
+		return err
+	}
+	if currentStatusID == 0 {
+		return errorsx.NotFound("Empresa no encontrada")
+	}
+
+	toStatusID, err := uc.repo.GetStatusCompanyIDByName(ctx, targetStatus)
+	if err != nil || toStatusID == 0 {
+		return errorsx.BadRequest("Estatus de empresa no encontrado")
+	}
+
+	if currentStatusID == toStatusID {
+		return errorsx.BadRequest("La empresa ya se encuentra en el estatus indicado")
+	}
+
+	err = uc.repo.WithTransaction(func(txRepo Repository) error {
+		if err := txRepo.UpdateCompanyReview(ctx, companyID, toStatusID, actorAuthID, comment); err != nil {
+			return err
+		}
+
+		fromID := currentStatusID
+		logEntry, err := NewCompanyApprovalLogWithFrom(companyID, &fromID, toStatusID, actorAuthID, comment)
+		if err != nil {
+			return err
+		}
+
+		return txRepo.CreateCompanyApprovalLog(ctx, logEntry)
+	})
+	if err != nil {
+		return err
+	}
+
+	if uc.rd != nil {
+		memberAuthIDs, err := uc.repo.GetCompanyMemberAuthIDs(ctx, companyID)
+		if err == nil {
+			for _, memberAuthID := range memberAuthIDs {
+				_ = uc.rd.Del(ctx, fmt.Sprintf("company_profile_%d", memberAuthID)).Err()
+			}
+		}
+	}
+
+	return nil
+}
+
+func (uc *UseCase) ListCompanyApprovalLogs(ctx context.Context, actorAuthID uint64, companyID uint64, page int, pageSize int) (*PaginatedApprovalLogs, error) {
+	if actorAuthID == 0 || companyID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	actorRole, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
+	if err != nil {
+		return nil, err
+	}
+	if !IsAnyStaffRole(actorRole) {
+		return nil, errorsx.Forbidden("No tienes permisos para ver el historial de aprobaciones")
+	}
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+
+	offset := (page - 1) * pageSize
+	items, total, err := uc.repo.ListCompanyApprovalLogs(ctx, companyID, offset, pageSize)
+	if err != nil {
+		return nil, err
+	}
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	return &PaginatedApprovalLogs{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages,
+		},
 	}, nil
 }

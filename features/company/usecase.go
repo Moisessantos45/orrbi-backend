@@ -3,8 +3,11 @@ package company
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
+	"math"
+	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
 	"orrbi/internal/shared/utils"
 	"strings"
@@ -82,6 +85,33 @@ func (uc *UseCase) GetMyCompany(ctx context.Context, authID uint64) (*CompanyDet
 	return detail, nil
 }
 
+func (uc *UseCase) invalidateAllCompanyMembersCache(ctx context.Context, companyID uint64) {
+	if uc.rd == nil {
+		return
+	}
+	ids, err := uc.repo.GetCompanyMemberAuthIDs(ctx, companyID)
+	if err != nil {
+		return
+	}
+	for _, id := range ids {
+		invalidateCompanyCache(ctx, uc.rd, id)
+	}
+}
+
+func (uc *UseCase) requireOwnerAccess(ctx context.Context, authID uint64) (uint64, error) {
+	access, err := uc.repo.GetMemberAccessByAuthID(ctx, authID)
+	if err != nil {
+		return 0, err
+	}
+	if access == nil {
+		return 0, errorsx.NotFound("Perfil de empresa no encontrado")
+	}
+	if strings.ToLower(strings.TrimSpace(access.Role)) != MemberRoleOwner {
+		return 0, errorsx.Forbidden("Solo el propietario de la empresa puede realizar esta acción")
+	}
+	return access.CompanyID, nil
+}
+
 func (uc *UseCase) GetMyMembers(ctx context.Context, authID uint64) ([]CompanyMemberDetail, error) {
 	if authID == 0 {
 		return nil, errorsx.BadRequest("ID de autenticación inválido")
@@ -96,6 +126,48 @@ func (uc *UseCase) GetMyMembers(ctx context.Context, authID uint64) ([]CompanyMe
 	}
 
 	return uc.repo.GetMembersByCompanyID(ctx, companyID)
+}
+
+func (uc *UseCase) GetMyApprovalLogs(ctx context.Context, authID uint64, page int, pageSize int) (*PaginatedApprovalLogs, error) {
+	if authID == 0 {
+		return nil, errorsx.BadRequest("ID de autenticación inválido")
+	}
+
+	companyID, err := uc.repo.GetCompanyIDByMemberAuthID(ctx, authID)
+	if err != nil {
+		return nil, err
+	}
+	if companyID == 0 {
+		return nil, errorsx.NotFound("Perfil de empresa no encontrado")
+	}
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+
+	offset := (page - 1) * pageSize
+	items, total, err := uc.repo.ListApprovalLogs(ctx, companyID, offset, pageSize)
+	if err != nil {
+		return nil, err
+	}
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	return &PaginatedApprovalLogs{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages,
+		},
+	}, nil
 }
 
 func (uc *UseCase) CompleteProfile(ctx context.Context, authID uint64, input CompleteCompanyInput) (*CompanyDetailResponse, error) {
@@ -174,30 +246,24 @@ func (uc *UseCase) UpdateProfile(ctx context.Context, authID uint64, input Updat
 		return errorsx.BadRequest("No se enviaron campos para actualizar")
 	}
 
-	companyID, err := uc.repo.GetCompanyIDByMemberAuthID(ctx, authID)
+	companyID, err := uc.requireOwnerAccess(ctx, authID)
 	if err != nil {
 		return err
-	}
-	if companyID == 0 {
-		return errorsx.NotFound("Perfil de empresa no encontrado")
 	}
 
 	if err := uc.repo.UpdateCompany(ctx, companyID, updateData); err != nil {
 		return err
 	}
 
-	invalidateCompanyCache(ctx, uc.rd, authID)
+	uc.invalidateAllCompanyMembersCache(ctx, companyID)
 
 	return nil
 }
 
 func (uc *UseCase) UploadLogo(ctx context.Context, authID uint64, slug string, path string, mimeType string, size int64) error {
-	companyID, err := uc.repo.GetCompanyIDByMemberAuthID(ctx, authID)
+	companyID, err := uc.requireOwnerAccess(ctx, authID)
 	if err != nil {
 		return err
-	}
-	if companyID == 0 {
-		return errorsx.NotFound("Perfil de empresa no encontrado")
 	}
 
 	optimizedPath, optimizedSize, optErr := utils.OptimizeImage(path)
@@ -223,7 +289,172 @@ func (uc *UseCase) UploadLogo(ctx context.Context, authID uint64, slug string, p
 		return err
 	}
 
-	invalidateCompanyCache(ctx, uc.rd, authID)
+	uc.invalidateAllCompanyMembersCache(ctx, companyID)
 
+	return nil
+}
+
+func (uc *UseCase) ResubmitForReview(ctx context.Context, authID uint64, input ResubmitCompanyInput) error {
+	if authID == 0 {
+		return errorsx.BadRequest("ID de autenticación inválido")
+	}
+
+	companyID, err := uc.requireOwnerAccess(ctx, authID)
+	if err != nil {
+		return err
+	}
+
+	currentStatusID, currentStatusName, err := uc.repo.GetCompanyStatusByID(ctx, companyID)
+	if err != nil {
+		return err
+	}
+	if currentStatusID == 0 {
+		return errorsx.NotFound("Perfil de empresa no encontrado")
+	}
+	if strings.ToLower(strings.TrimSpace(currentStatusName)) != StatusCompanyCorrections {
+		return errorsx.BadRequest("Solo las empresas en estatus de correcciones pueden reenviar a revisión")
+	}
+
+	pendingStatusID, err := uc.repo.GetStatusIDByName(ctx, StatusCompanyPending)
+	if err != nil || pendingStatusID == 0 {
+		return errorsx.Internal("Estatus pendiente de empresa no configurado", err)
+	}
+
+	comment := strings.TrimSpace(input.Comment)
+	if comment == "" {
+		comment = "Correcciones enviadas para nueva revisión"
+	}
+
+	err = uc.repo.WithTransaction(func(txRepo Repository) error {
+		if err := txRepo.UpdateCompany(ctx, companyID, map[string]any{
+			"status_company_id": pendingStatusID,
+		}); err != nil {
+			return err
+		}
+
+		fromID := currentStatusID
+		logEntry, err := NewApprovalLog(companyID, &fromID, pendingStatusID, authID, comment)
+		if err != nil {
+			return err
+		}
+
+		return txRepo.CreateApprovalLog(ctx, logEntry)
+	})
+	if err != nil {
+		return err
+	}
+
+	uc.invalidateAllCompanyMembersCache(ctx, companyID)
+	return nil
+}
+
+func (uc *UseCase) AddRecruiter(ctx context.Context, ownerAuthID uint64, input AddRecruiterInput) (*CompanyMemberDetail, error) {
+	if ownerAuthID == 0 {
+		return nil, errorsx.BadRequest("ID de autenticación inválido")
+	}
+
+	companyID, err := uc.requireOwnerAccess(ctx, ownerAuthID)
+	if err != nil {
+		return nil, err
+	}
+
+	normalizedEmail, err := ValidateRecruiterCredentials(input.Email, input.Password)
+	if err != nil {
+		return nil, err
+	}
+
+	exists, err := uc.repo.ExistsByEmail(ctx, normalizedEmail)
+	if err != nil {
+		return nil, errorsx.Internal("No se pudo validar el correo electrónico", err)
+	}
+	if exists {
+		return nil, errorsx.Conflict("El correo electrónico ya se encuentra registrado")
+	}
+
+	companyRoleID, err := uc.repo.GetRoleIDByName(ctx, CompanyRoleName)
+	if err != nil || companyRoleID == 0 {
+		return nil, errorsx.Internal("Rol de empresa no configurado", err)
+	}
+
+	enabledStatusID, err := uc.repo.GetStatusUserIDByName(ctx, StatusUserEnabled)
+	if err != nil || enabledStatusID == 0 {
+		return nil, errorsx.Internal("Estatus inicial de usuario no configurado", err)
+	}
+
+	hashedPassword, err := utils.HashPassword(input.Password)
+	if err != nil {
+		return nil, errorsx.Internal("No se pudo procesar la contraseña", err)
+	}
+
+	recruiterAuth, err := NewRecruiterAuth(normalizedEmail, hashedPassword, companyRoleID, enabledStatusID)
+	if err != nil {
+		return nil, err
+	}
+
+	var createdMemberID uint64
+	var createdAt time.Time
+
+	err = uc.repo.WithTransaction(func(txRepo Repository) error {
+		if err := txRepo.CreateAuth(ctx, recruiterAuth); err != nil {
+			if errors.Is(err, errorsx.ErrAlreadyExists) {
+				return errorsx.Conflict("El correo electrónico ya se encuentra registrado")
+			}
+			return err
+		}
+
+		member, err := NewCompanyMember(companyID, recruiterAuth.ID, MemberRoleRecruiter)
+		if err != nil {
+			return err
+		}
+
+		if err := txRepo.CreateMember(ctx, member); err != nil {
+			return err
+		}
+
+		createdMemberID = member.ID
+		createdAt = member.CreatedAt
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &CompanyMemberDetail{
+		ID:        createdMemberID,
+		CompanyID: companyID,
+		AuthID:    recruiterAuth.ID,
+		Email:     recruiterAuth.Email,
+		Role:      MemberRoleRecruiter,
+		Active:    true,
+		CreatedAt: createdAt,
+	}, nil
+}
+
+func (uc *UseCase) SetMemberActive(ctx context.Context, ownerAuthID uint64, memberID uint64, active bool) error {
+	if ownerAuthID == 0 || memberID == 0 {
+		return errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	companyID, err := uc.requireOwnerAccess(ctx, ownerAuthID)
+	if err != nil {
+		return err
+	}
+
+	targetAuthID, err := uc.repo.GetMemberAuthIDByID(ctx, companyID, memberID)
+	if err != nil {
+		return err
+	}
+	if targetAuthID == 0 {
+		return errorsx.NotFound("Miembro de empresa no encontrado")
+	}
+	if targetAuthID == ownerAuthID {
+		return errorsx.BadRequest("No puedes cambiar el estatus de tu propia cuenta de propietario")
+	}
+
+	if err := uc.repo.SetMemberActive(ctx, companyID, memberID, active); err != nil {
+		return err
+	}
+
+	invalidateCompanyCache(ctx, uc.rd, targetAuthID)
 	return nil
 }

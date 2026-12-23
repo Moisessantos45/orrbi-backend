@@ -4,15 +4,21 @@ import (
 	"context"
 	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
+	"orrbi/internal/shared/utils"
 	"strings"
 	"time"
 )
 
 const (
-	CompanyRoleName      = "company"
-	StatusCompanyPending = "pendiente"
-	MemberRoleOwner      = "owner"
-	MemberRoleRecruiter  = "recruiter"
+	CompanyRoleName          = "company"
+	StatusUserEnabled        = "habilitado"
+	StatusCompanyPending     = "pendiente"
+	StatusCompanyCorrections = "correcciones"
+	MemberRoleOwner          = "owner"
+	MemberRoleRecruiter      = "recruiter"
+
+	minPasswordLen = 6
+	maxPasswordLen = 72
 
 	cacheKeyCompanyProfilePrefix = "company_profile_"
 )
@@ -124,16 +130,61 @@ type CompanyMemberDetail struct {
 	CreatedAt time.Time `json:"created_at" gorm:"column:created_at"`
 }
 
+type AddRecruiterInput struct {
+	Email    string `json:"email" binding:"required,email,max=150"`
+	Password string `json:"password" binding:"required,min=6,max=72"`
+}
+
+type SetMemberActiveInput struct {
+	Active *bool `json:"active" binding:"required"`
+}
+
+type ResubmitCompanyInput struct {
+	Comment string `json:"comment"`
+}
+
+type ApprovalLogItem struct {
+	ID              uint64    `json:"id" gorm:"column:id"`
+	CompanyID       uint64    `json:"company_id" gorm:"column:company_id"`
+	FromStatusName  string    `json:"from_status_name,omitempty" gorm:"column:from_status_name"`
+	ToStatusName    string    `json:"to_status_name" gorm:"column:to_status_name"`
+	ReviewedByEmail string    `json:"reviewed_by_email" gorm:"column:reviewed_by_email"`
+	ReviewedByName  string    `json:"reviewed_by_name,omitempty" gorm:"column:reviewed_by_name"`
+	Comment         string    `json:"comment,omitempty" gorm:"column:comment"`
+	CreatedAt       time.Time `json:"created_at" gorm:"column:created_at"`
+}
+
+type PaginatedApprovalLogs struct {
+	Data     []ApprovalLogItem `json:"data"`
+	Paginate models.Pagination `json:"paginate"`
+}
+
+type MemberAccess struct {
+	CompanyID uint64
+	Role      string
+}
+
 type Repository interface {
 	WithTransaction(fn func(repo Repository) error) error
 	GetAuthRoleByID(ctx context.Context, authID uint64) (string, error)
+	ExistsByEmail(ctx context.Context, email string) (bool, error)
+	GetRoleIDByName(ctx context.Context, name string) (uint64, error)
+	GetStatusUserIDByName(ctx context.Context, name string) (uint64, error)
 	GetStatusIDByName(ctx context.Context, name string) (uint64, error)
 	GetCompanyIDByMemberAuthID(ctx context.Context, authID uint64) (uint64, error)
+	GetMemberAccessByAuthID(ctx context.Context, authID uint64) (*MemberAccess, error)
+	GetMemberAuthIDByID(ctx context.Context, companyID uint64, memberID uint64) (uint64, error)
+	GetCompanyStatusByID(ctx context.Context, companyID uint64) (uint64, string, error)
+	GetCompanyMemberAuthIDs(ctx context.Context, companyID uint64) ([]uint64, error)
 	GetByMemberAuthID(ctx context.Context, authID uint64) (*CompanyDetailResponse, error)
 	GetMembersByCompanyID(ctx context.Context, companyID uint64) ([]CompanyMemberDetail, error)
+	ListApprovalLogs(ctx context.Context, companyID uint64, offset int, limit int) ([]ApprovalLogItem, int64, error)
+	CreateAuth(ctx context.Context, auth *models.Auth) error
 	CreateCompany(ctx context.Context, company *models.Company) error
 	CreateMember(ctx context.Context, member *models.CompanyMember) error
+	CreateApprovalLog(ctx context.Context, logEntry *models.CompanyApprovalLog) error
 	UpdateCompany(ctx context.Context, companyID uint64, data map[string]any) error
+	SetMemberActive(ctx context.Context, companyID uint64, memberID uint64, active bool) error
 	SetFullProfile(ctx context.Context, authID uint64, complete bool) error
 	CreateFile(ctx context.Context, file *models.File) error
 	UpdateLogoID(ctx context.Context, companyID uint64, fileID uint64) error
@@ -143,8 +194,12 @@ type Service interface {
 	CompleteProfile(ctx context.Context, authID uint64, input CompleteCompanyInput) (*CompanyDetailResponse, error)
 	GetMyCompany(ctx context.Context, authID uint64) (*CompanyDetailResponse, error)
 	GetMyMembers(ctx context.Context, authID uint64) ([]CompanyMemberDetail, error)
+	GetMyApprovalLogs(ctx context.Context, authID uint64, page int, pageSize int) (*PaginatedApprovalLogs, error)
 	UpdateProfile(ctx context.Context, authID uint64, input UpdateCompanyInput) error
 	UploadLogo(ctx context.Context, authID uint64, slug string, path string, mimeType string, size int64) error
+	ResubmitForReview(ctx context.Context, authID uint64, input ResubmitCompanyInput) error
+	AddRecruiter(ctx context.Context, ownerAuthID uint64, input AddRecruiterInput) (*CompanyMemberDetail, error)
+	SetMemberActive(ctx context.Context, ownerAuthID uint64, memberID uint64, active bool) error
 }
 
 func NormalizeOptionalString(value *string) *string {
@@ -220,6 +275,54 @@ func NewCompanyMember(companyID uint64, authID uint64, role string) (*models.Com
 		AuthID:    authID,
 		Role:      normalizedRole,
 		Active:    true,
+	}, nil
+}
+
+func NewRecruiterAuth(email string, passwordHash string, roleID uint64, statusUserID uint64) (*models.Auth, error) {
+	normalized := strings.ToLower(strings.TrimSpace(email))
+	if normalized == "" || !utils.EmailRegex.MatchString(normalized) {
+		return nil, errorsx.BadRequest("Correo electrónico inválido")
+	}
+	if strings.TrimSpace(passwordHash) == "" {
+		return nil, errorsx.BadRequest("Contraseña inválida")
+	}
+	if roleID == 0 || statusUserID == 0 {
+		return nil, errorsx.BadRequest("Rol y estatus de usuario son obligatorios")
+	}
+
+	return &models.Auth{
+		RoleID:         roleID,
+		StatusUserID:   statusUserID,
+		Email:          normalized,
+		PasswordHash:   passwordHash,
+		FirstSession:   true,
+		FullProfile:    true,
+		EmailConfirmed: true,
+		Agreed:         true,
+	}, nil
+}
+
+func ValidateRecruiterCredentials(email string, password string) (string, error) {
+	normalized := strings.ToLower(strings.TrimSpace(email))
+	if normalized == "" || !utils.EmailRegex.MatchString(normalized) {
+		return "", errorsx.BadRequest("Correo electrónico inválido")
+	}
+	if len(password) < minPasswordLen || len(password) > maxPasswordLen {
+		return "", errorsx.BadRequest("La contraseña debe tener entre 6 y 72 caracteres")
+	}
+	return normalized, nil
+}
+
+func NewApprovalLog(companyID uint64, fromStatusID *uint64, toStatusID uint64, reviewedByID uint64, comment string) (*models.CompanyApprovalLog, error) {
+	if companyID == 0 || toStatusID == 0 || reviewedByID == 0 {
+		return nil, errorsx.BadRequest("Datos de bitácora de aprobación inválidos")
+	}
+	return &models.CompanyApprovalLog{
+		CompanyID:    companyID,
+		FromStatusID: fromStatusID,
+		ToStatusID:   toStatusID,
+		ReviewedByID: reviewedByID,
+		Comment:      strings.TrimSpace(comment),
 	}, nil
 }
 

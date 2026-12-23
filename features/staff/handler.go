@@ -213,3 +213,92 @@ func (h *Handler) RegisterCompany(c *gin.Context) {
 		"success": true,
 	})
 }
+
+func (h *Handler) ListCompanies(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	q, err := utils.ParseStateQuery(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	result, err := h.s.ListCompanies(c.Request.Context(), actorAuthID, q.StatusID, q.Query, q.Page, q.PageSize)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":  "Empresas obtenidas exitosamente",
+		"data":     result.Data,
+		"paginate": result.Paginate,
+		"success":  true,
+	})
+}
+
+func (h *Handler) ReviewCompany(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	companyID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || companyID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de empresa inválido"))
+		return
+	}
+
+	var req ReviewCompanyInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+
+	if err := h.s.ReviewCompany(c.Request.Context(), actorAuthID, companyID, req); err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Revisión de empresa registrada exitosamente",
+		"success": true,
+	})
+}
+
+func (h *Handler) ListCompanyApprovalLogs(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	companyID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || companyID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de empresa inválido"))
+		return
+	}
+
+	p, err := utils.ParsePagination(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	result, err := h.s.ListCompanyApprovalLogs(c.Request.Context(), actorAuthID, companyID, p.Page, p.PageSize)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":  "Historial de aprobaciones obtenido exitosamente",
+		"data":     result.Data,
+		"paginate": result.Paginate,
+		"success":  true,
+	})
+}

@@ -59,6 +59,119 @@ func (r *PostgresRepository) GetStatusIDByName(ctx context.Context, name string)
 	return id, nil
 }
 
+func (r *PostgresRepository) ExistsByEmail(ctx context.Context, email string) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Model(&models.Auth{}).
+		Where("email = ?", email).
+		Count(&count).Error
+	if err != nil {
+		return false, helper.TranslateDBError(err)
+	}
+	return count > 0, nil
+}
+
+func (r *PostgresRepository) GetRoleIDByName(ctx context.Context, name string) (uint64, error) {
+	var id uint64
+	err := r.db.WithContext(ctx).
+		Model(&models.Role{}).
+		Select("id").
+		Where("name = ?", name).
+		Take(&id).Error
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return 0, nil
+		}
+		return 0, helper.TranslateDBError(err)
+	}
+	return id, nil
+}
+
+func (r *PostgresRepository) GetStatusUserIDByName(ctx context.Context, name string) (uint64, error) {
+	var id uint64
+	err := r.db.WithContext(ctx).
+		Model(&models.StatusUser{}).
+		Select("id").
+		Where("name = ?", name).
+		Take(&id).Error
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return 0, nil
+		}
+		return 0, helper.TranslateDBError(err)
+	}
+	return id, nil
+}
+
+func (r *PostgresRepository) GetMemberAccessByAuthID(ctx context.Context, authID uint64) (*MemberAccess, error) {
+	var row struct {
+		CompanyID uint64 `gorm:"column:company_id"`
+		Role      string `gorm:"column:role"`
+	}
+	err := r.db.WithContext(ctx).
+		Table("company_members").
+		Select("company_members.company_id, company_members.role").
+		Joins("JOIN companies ON companies.id = company_members.company_id AND companies.deleted_at IS NULL").
+		Where("company_members.auth_id = ? AND company_members.active = ? AND company_members.deleted_at IS NULL", authID, true).
+		Take(&row).Error
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return nil, nil
+		}
+		return nil, helper.TranslateDBError(err)
+	}
+	return &MemberAccess{CompanyID: row.CompanyID, Role: row.Role}, nil
+}
+
+func (r *PostgresRepository) GetMemberAuthIDByID(ctx context.Context, companyID uint64, memberID uint64) (uint64, error) {
+	var authID uint64
+	err := r.db.WithContext(ctx).
+		Table("company_members").
+		Select("auth_id").
+		Where("id = ? AND company_id = ? AND deleted_at IS NULL", memberID, companyID).
+		Take(&authID).Error
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return 0, nil
+		}
+		return 0, helper.TranslateDBError(err)
+	}
+	return authID, nil
+}
+
+func (r *PostgresRepository) GetCompanyStatusByID(ctx context.Context, companyID uint64) (uint64, string, error) {
+	var row struct {
+		StatusID   uint64 `gorm:"column:status_company_id"`
+		StatusName string `gorm:"column:status_name"`
+	}
+	err := r.db.WithContext(ctx).
+		Table("companies").
+		Select("companies.status_company_id, status_companies.name AS status_name").
+		Joins("JOIN status_companies ON status_companies.id = companies.status_company_id").
+		Where("companies.id = ? AND companies.deleted_at IS NULL", companyID).
+		Take(&row).Error
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return 0, "", nil
+		}
+		return 0, "", helper.TranslateDBError(err)
+	}
+	return row.StatusID, row.StatusName, nil
+}
+
+func (r *PostgresRepository) GetCompanyMemberAuthIDs(ctx context.Context, companyID uint64) ([]uint64, error) {
+	ids := make([]uint64, 0)
+	err := r.db.WithContext(ctx).
+		Table("company_members").
+		Select("auth_id").
+		Where("company_id = ? AND deleted_at IS NULL", companyID).
+		Scan(&ids).Error
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	return ids, nil
+}
+
 func (r *PostgresRepository) GetCompanyIDByMemberAuthID(ctx context.Context, authID uint64) (uint64, error) {
 	var companyID uint64
 	err := r.db.WithContext(ctx).
@@ -183,6 +296,69 @@ func (r *PostgresRepository) GetMembersByCompanyID(ctx context.Context, companyI
 
 func (r *PostgresRepository) CreateCompany(ctx context.Context, company *models.Company) error {
 	return helper.TranslateDBError(r.db.WithContext(ctx).Create(company).Error)
+}
+
+func (r *PostgresRepository) CreateAuth(ctx context.Context, auth *models.Auth) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(auth).Error)
+}
+
+func (r *PostgresRepository) CreateApprovalLog(ctx context.Context, logEntry *models.CompanyApprovalLog) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(logEntry).Error)
+}
+
+func (r *PostgresRepository) SetMemberActive(ctx context.Context, companyID uint64, memberID uint64, active bool) error {
+	result := r.db.WithContext(ctx).
+		Model(&models.CompanyMember{}).
+		Where("id = ? AND company_id = ?", memberID, companyID).
+		Update("active", active)
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepository) ListApprovalLogs(ctx context.Context, companyID uint64, offset int, limit int) ([]ApprovalLogItem, int64, error) {
+	baseQuery := r.db.WithContext(ctx).
+		Table("company_approval_logs").
+		Where("company_approval_logs.company_id = ?", companyID)
+
+	var totalCount int64
+	countSession := baseQuery.Session(&gorm.Session{})
+	dataSession := baseQuery.Session(&gorm.Session{})
+
+	if err := countSession.Count(&totalCount).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	if totalCount == 0 {
+		return []ApprovalLogItem{}, 0, nil
+	}
+
+	var items []ApprovalLogItem
+	if err := dataSession.Select(`
+		company_approval_logs.id,
+		company_approval_logs.company_id,
+		COALESCE(from_status.name, '') AS from_status_name,
+		to_status.name AS to_status_name,
+		reviewer.email AS reviewed_by_email,
+		TRIM(CONCAT(COALESCE(sp.first_name, ''), ' ', COALESCE(sp.last_name, ''))) AS reviewed_by_name,
+		company_approval_logs.comment,
+		company_approval_logs.created_at
+	`).
+		Joins("LEFT JOIN status_companies AS from_status ON from_status.id = company_approval_logs.from_status_id").
+		Joins("JOIN status_companies AS to_status ON to_status.id = company_approval_logs.to_status_id").
+		Joins("JOIN auths AS reviewer ON reviewer.id = company_approval_logs.reviewed_by_id").
+		Joins("LEFT JOIN staff_profiles AS sp ON sp.auth_id = company_approval_logs.reviewed_by_id").
+		Order("company_approval_logs.created_at DESC, company_approval_logs.id DESC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+
+	return items, totalCount, nil
 }
 
 func (r *PostgresRepository) CreateMember(ctx context.Context, member *models.CompanyMember) error {

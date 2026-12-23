@@ -7,6 +7,8 @@ import (
 	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
 	"orrbi/internal/shared/helper"
+	"strings"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -292,4 +294,144 @@ func (r *PostgresRepository) CreateCompanyMember(ctx context.Context, member *mo
 
 func (r *PostgresRepository) CreateCompanyApprovalLog(ctx context.Context, logEntry *models.CompanyApprovalLog) error {
 	return helper.TranslateDBError(r.db.WithContext(ctx).Create(logEntry).Error)
+}
+
+func (r *PostgresRepository) ListCompanies(ctx context.Context, statusID uint64, search string, offset int, limit int) ([]CompanyListItem, int64, error) {
+	baseQuery := r.db.WithContext(ctx).
+		Table("companies").
+		Where("companies.deleted_at IS NULL")
+
+	if statusID > 0 {
+		baseQuery = baseQuery.Where("companies.status_company_id = ?", statusID)
+	}
+	if q := strings.TrimSpace(search); q != "" {
+		like := "%" + q + "%"
+		baseQuery = baseQuery.Where("companies.commercial_name ILIKE ? OR companies.legal_name ILIKE ? OR companies.email ILIKE ?", like, like, like)
+	}
+
+	var totalCount int64
+	countSession := baseQuery.Session(&gorm.Session{})
+	dataSession := baseQuery.Session(&gorm.Session{})
+
+	if err := countSession.Count(&totalCount).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	if totalCount == 0 {
+		return []CompanyListItem{}, 0, nil
+	}
+
+	var items []CompanyListItem
+	if err := dataSession.Select(`
+		companies.id,
+		companies.commercial_name,
+		companies.legal_name,
+		companies.tax_id,
+		companies.email,
+		companies.sector,
+		companies.status_company_id AS status_id,
+		status_companies.name AS status_name,
+		COALESCE(logo_files.slug, '') AS logo_slug,
+		companies.reviewed_at,
+		companies.created_at
+	`).
+		Joins("JOIN status_companies ON status_companies.id = companies.status_company_id").
+		Joins("LEFT JOIN files AS logo_files ON logo_files.id = companies.logo_id").
+		Order("companies.created_at DESC, companies.id DESC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+
+	return items, totalCount, nil
+}
+
+func (r *PostgresRepository) GetCompanyCurrentStatus(ctx context.Context, companyID uint64) (uint64, error) {
+	var statusID uint64
+	err := r.db.WithContext(ctx).
+		Model(&models.Company{}).
+		Select("status_company_id").
+		Where("id = ?", companyID).
+		Take(&statusID).Error
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return 0, nil
+		}
+		return 0, helper.TranslateDBError(err)
+	}
+	return statusID, nil
+}
+
+func (r *PostgresRepository) UpdateCompanyReview(ctx context.Context, companyID uint64, statusCompanyID uint64, reviewedByID uint64, reviewNotes string) error {
+	now := time.Now()
+	result := r.db.WithContext(ctx).
+		Model(&models.Company{}).
+		Where("id = ?", companyID).
+		Updates(map[string]any{
+			"status_company_id": statusCompanyID,
+			"reviewed_by_id":    reviewedByID,
+			"reviewed_at":       &now,
+			"review_notes":      reviewNotes,
+		})
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepository) GetCompanyMemberAuthIDs(ctx context.Context, companyID uint64) ([]uint64, error) {
+	ids := make([]uint64, 0)
+	err := r.db.WithContext(ctx).
+		Table("company_members").
+		Select("auth_id").
+		Where("company_id = ? AND deleted_at IS NULL", companyID).
+		Scan(&ids).Error
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	return ids, nil
+}
+
+func (r *PostgresRepository) ListCompanyApprovalLogs(ctx context.Context, companyID uint64, offset int, limit int) ([]CompanyApprovalLogItem, int64, error) {
+	baseQuery := r.db.WithContext(ctx).
+		Table("company_approval_logs").
+		Where("company_approval_logs.company_id = ?", companyID)
+
+	var totalCount int64
+	countSession := baseQuery.Session(&gorm.Session{})
+	dataSession := baseQuery.Session(&gorm.Session{})
+
+	if err := countSession.Count(&totalCount).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	if totalCount == 0 {
+		return []CompanyApprovalLogItem{}, 0, nil
+	}
+
+	var items []CompanyApprovalLogItem
+	if err := dataSession.Select(`
+		company_approval_logs.id,
+		company_approval_logs.company_id,
+		COALESCE(from_status.name, '') AS from_status_name,
+		to_status.name AS to_status_name,
+		reviewer.email AS reviewed_by_email,
+		TRIM(CONCAT(COALESCE(sp.first_name, ''), ' ', COALESCE(sp.last_name, ''))) AS reviewed_by_name,
+		company_approval_logs.comment,
+		company_approval_logs.created_at
+	`).
+		Joins("LEFT JOIN status_companies AS from_status ON from_status.id = company_approval_logs.from_status_id").
+		Joins("JOIN status_companies AS to_status ON to_status.id = company_approval_logs.to_status_id").
+		Joins("JOIN auths AS reviewer ON reviewer.id = company_approval_logs.reviewed_by_id").
+		Joins("LEFT JOIN staff_profiles AS sp ON sp.auth_id = company_approval_logs.reviewed_by_id").
+		Order("company_approval_logs.created_at DESC, company_approval_logs.id DESC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+
+	return items, totalCount, nil
 }

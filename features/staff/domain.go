@@ -15,9 +15,14 @@ const (
 	RoleCoordinator = "coordinator"
 	RoleCompany     = "company"
 
-	StatusUserEnabled     = "habilitado"
-	StatusCompanyApproved = "aprobada"
-	MemberRoleOwner       = "owner"
+	StatusUserEnabled        = "habilitado"
+	StatusCompanyPending     = "pendiente"
+	StatusCompanyInReview    = "en_revision"
+	StatusCompanyCorrections = "correcciones"
+	StatusCompanyApproved    = "aprobada"
+	StatusCompanyRejected    = "rechazada"
+	StatusCompanySuspended   = "suspendida"
+	MemberRoleOwner          = "owner"
 
 	minPasswordLen = 6
 	maxPasswordLen = 72
@@ -112,6 +117,47 @@ type RegisteredCompanyResponse struct {
 	Status         string `json:"status"`
 }
 
+type CompanyListItem struct {
+	ID             uint64     `json:"id" gorm:"column:id"`
+	CommercialName string     `json:"commercial_name" gorm:"column:commercial_name"`
+	LegalName      string     `json:"legal_name" gorm:"column:legal_name"`
+	TaxID          *string    `json:"tax_id,omitempty" gorm:"column:tax_id"`
+	Email          string     `json:"email,omitempty" gorm:"column:email"`
+	Sector         string     `json:"sector,omitempty" gorm:"column:sector"`
+	StatusID       uint64     `json:"status_id" gorm:"column:status_id"`
+	StatusName     string     `json:"status_name" gorm:"column:status_name"`
+	LogoSlug       string     `json:"-" gorm:"column:logo_slug"`
+	LogoURL        string     `json:"logo_url,omitempty" gorm:"-"`
+	ReviewedAt     *time.Time `json:"reviewed_at,omitempty" gorm:"column:reviewed_at"`
+	CreatedAt      time.Time  `json:"created_at" gorm:"column:created_at"`
+}
+
+type PaginatedCompanies struct {
+	Data     []CompanyListItem `json:"data"`
+	Paginate models.Pagination `json:"paginate"`
+}
+
+type ReviewCompanyInput struct {
+	StatusName string `json:"status_name" binding:"required"`
+	Comment    string `json:"comment"`
+}
+
+type CompanyApprovalLogItem struct {
+	ID              uint64    `json:"id" gorm:"column:id"`
+	CompanyID       uint64    `json:"company_id" gorm:"column:company_id"`
+	FromStatusName  string    `json:"from_status_name,omitempty" gorm:"column:from_status_name"`
+	ToStatusName    string    `json:"to_status_name" gorm:"column:to_status_name"`
+	ReviewedByEmail string    `json:"reviewed_by_email" gorm:"column:reviewed_by_email"`
+	ReviewedByName  string    `json:"reviewed_by_name,omitempty" gorm:"column:reviewed_by_name"`
+	Comment         string    `json:"comment,omitempty" gorm:"column:comment"`
+	CreatedAt       time.Time `json:"created_at" gorm:"column:created_at"`
+}
+
+type PaginatedApprovalLogs struct {
+	Data     []CompanyApprovalLogItem `json:"data"`
+	Paginate models.Pagination        `json:"paginate"`
+}
+
 type Repository interface {
 	WithTransaction(fn func(repo Repository) error) error
 	GetAuthRoleByID(ctx context.Context, authID uint64) (string, error)
@@ -130,6 +176,11 @@ type Repository interface {
 	CreateCompany(ctx context.Context, company *models.Company) error
 	CreateCompanyMember(ctx context.Context, member *models.CompanyMember) error
 	CreateCompanyApprovalLog(ctx context.Context, logEntry *models.CompanyApprovalLog) error
+	ListCompanies(ctx context.Context, statusID uint64, search string, offset int, limit int) ([]CompanyListItem, int64, error)
+	GetCompanyCurrentStatus(ctx context.Context, companyID uint64) (uint64, error)
+	UpdateCompanyReview(ctx context.Context, companyID uint64, statusCompanyID uint64, reviewedByID uint64, reviewNotes string) error
+	GetCompanyMemberAuthIDs(ctx context.Context, companyID uint64) ([]uint64, error)
+	ListCompanyApprovalLogs(ctx context.Context, companyID uint64, offset int, limit int) ([]CompanyApprovalLogItem, int64, error)
 }
 
 type Service interface {
@@ -140,6 +191,9 @@ type Service interface {
 	UploadAvatar(ctx context.Context, authID uint64, slug string, path string, mimeType string, size int64) error
 	UpdateUserStatus(ctx context.Context, actorAuthID uint64, targetAuthID uint64, statusName string) error
 	RegisterCompany(ctx context.Context, actorAuthID uint64, input RegisterCompanyByStaffInput) (*RegisteredCompanyResponse, error)
+	ListCompanies(ctx context.Context, actorAuthID uint64, statusID uint64, search string, page int, pageSize int) (*PaginatedCompanies, error)
+	ReviewCompany(ctx context.Context, actorAuthID uint64, companyID uint64, input ReviewCompanyInput) error
+	ListCompanyApprovalLogs(ctx context.Context, actorAuthID uint64, companyID uint64, page int, pageSize int) (*PaginatedApprovalLogs, error)
 }
 
 func IsStaffManagerRole(role string) bool {
@@ -306,16 +360,39 @@ func NewCompanyMember(companyID uint64, authID uint64, role string) (*models.Com
 }
 
 func NewCompanyApprovalLog(companyID uint64, toStatusID uint64, reviewedByID uint64, comment string) (*models.CompanyApprovalLog, error) {
+	return NewCompanyApprovalLogWithFrom(companyID, nil, toStatusID, reviewedByID, comment)
+}
+
+func NewCompanyApprovalLogWithFrom(companyID uint64, fromStatusID *uint64, toStatusID uint64, reviewedByID uint64, comment string) (*models.CompanyApprovalLog, error) {
 	if companyID == 0 || toStatusID == 0 || reviewedByID == 0 {
 		return nil, errorsx.BadRequest("Datos de bitácora de aprobación inválidos")
 	}
 
 	return &models.CompanyApprovalLog{
 		CompanyID:    companyID,
+		FromStatusID: fromStatusID,
 		ToStatusID:   toStatusID,
 		ReviewedByID: reviewedByID,
 		Comment:      strings.TrimSpace(comment),
 	}, nil
+}
+
+func IsReviewableCompanyStatus(statusName string) bool {
+	switch strings.ToLower(strings.TrimSpace(statusName)) {
+	case StatusCompanyInReview, StatusCompanyCorrections, StatusCompanyApproved, StatusCompanyRejected, StatusCompanySuspended:
+		return true
+	default:
+		return false
+	}
+}
+
+func RequiresReviewComment(statusName string) bool {
+	switch strings.ToLower(strings.TrimSpace(statusName)) {
+	case StatusCompanyCorrections, StatusCompanyRejected, StatusCompanySuspended:
+		return true
+	default:
+		return false
+	}
 }
 
 func NewFile(authorID uint64, slug string, path string, mimeType string, size int64) (*models.File, error) {
