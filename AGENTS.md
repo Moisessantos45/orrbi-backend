@@ -9,7 +9,7 @@ Cualquier modelo o asistente de IA que trabaje en este repositorio debe seguir e
    - Cada feature sigue el patrón `features/<modulo>/{domain.go, repository.go, usecase.go, handler.go}`.
    - Toda creación y validación de entidades `models.*` debe hacerse mediante funciones constructoras (`New<Entidad>`) en `domain.go`, nunca instanciando structs de `models.*` directamente en `usecase.go`.
    - En `repository.go`, usar structs de respuesta personalizados (no modelos originales `models.*`) y consultas únicas con `jsonb_agg` / `jsonb_build_object` (`*Raw []byte` + `json.Unmarshal`) para datos anidados. Separar sub-entidades independientes (skills, idiomas, trayectorias, etc.) en métodos propios. Para listados paginados, usar `utils.ParsePagination`, `models.Pagination` y `baseQuery.Session(&gorm.Session{})` (count + data sessions).
-   - Usar `helper.TranslateDBError`, `helper.BindJSON`, `helper.RespondError` y `errorsx` para el manejo de errores.
+   - Usar `helper.TranslateDBError`, `helper.BindJSON`, `helper.RespondError`, `utils.ValidateParamsId` y `errorsx` para el manejo de parámetros y errores.
    - Mantener `json:"-"` en los campos de relación de `internal/models/models.go`.
    - No eliminar físicamente catálogos/datos maestros: usar `Active bool` para desactivar o reactivar (`PATCH /:id/status`).
 

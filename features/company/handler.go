@@ -6,7 +6,6 @@ import (
 	"orrbi/internal/shared/errorsx"
 	"orrbi/internal/shared/helper"
 	"orrbi/internal/shared/utils"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
@@ -227,7 +226,7 @@ func (h *Handler) SetMemberActive(c *gin.Context) {
 		return
 	}
 
-	memberID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	memberID, err := utils.ValidateParamsId(c, "id")
 	if err != nil || memberID == 0 {
 		helper.RespondError(c, errorsx.BadRequest("ID de miembro inválido"))
 		return

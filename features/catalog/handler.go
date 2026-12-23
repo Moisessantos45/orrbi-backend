@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"orrbi/internal/shared/errorsx"
 	"orrbi/internal/shared/helper"
+	"orrbi/internal/shared/utils"
 	"strconv"
 	"strings"
 
@@ -16,15 +17,6 @@ type Handler struct {
 
 func NewHandler(s Service) *Handler {
 	return &Handler{s: s}
-}
-
-func parseUintParam(c *gin.Context, name string) (uint64, bool) {
-	id, err := strconv.ParseUint(c.Param(name), 10, 64)
-	if err != nil || id == 0 {
-		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
-		return 0, false
-	}
-	return id, true
 }
 
 func parseOptionalUintQuery(c *gin.Context, name string) (uint64, bool) {
@@ -68,8 +60,9 @@ func (h *Handler) CreateCountry(c *gin.Context) {
 }
 
 func (h *Handler) UpdateCountry(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req UpdateNameInput
@@ -84,8 +77,9 @@ func (h *Handler) UpdateCountry(c *gin.Context) {
 }
 
 func (h *Handler) SetCountryActive(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req SetActiveInput
@@ -126,8 +120,9 @@ func (h *Handler) CreateState(c *gin.Context) {
 }
 
 func (h *Handler) UpdateState(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req UpdateStateInput
@@ -142,8 +137,9 @@ func (h *Handler) UpdateState(c *gin.Context) {
 }
 
 func (h *Handler) SetStateActive(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req SetActiveInput
@@ -184,8 +180,9 @@ func (h *Handler) CreateCity(c *gin.Context) {
 }
 
 func (h *Handler) UpdateCity(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req UpdateCityInput
@@ -200,8 +197,9 @@ func (h *Handler) UpdateCity(c *gin.Context) {
 }
 
 func (h *Handler) SetCityActive(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req SetActiveInput
@@ -238,8 +236,9 @@ func (h *Handler) CreateCampus(c *gin.Context) {
 }
 
 func (h *Handler) UpdateCampus(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req UpdateNameInput
@@ -254,8 +253,9 @@ func (h *Handler) UpdateCampus(c *gin.Context) {
 }
 
 func (h *Handler) SetCampusActive(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req SetActiveInput
@@ -292,8 +292,9 @@ func (h *Handler) CreateFaculty(c *gin.Context) {
 }
 
 func (h *Handler) UpdateFaculty(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req UpdateNameInput
@@ -308,8 +309,9 @@ func (h *Handler) UpdateFaculty(c *gin.Context) {
 }
 
 func (h *Handler) SetFacultyActive(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req SetActiveInput
@@ -350,8 +352,9 @@ func (h *Handler) CreateCareer(c *gin.Context) {
 }
 
 func (h *Handler) UpdateCareer(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req UpdateCareerInput
@@ -366,8 +369,9 @@ func (h *Handler) UpdateCareer(c *gin.Context) {
 }
 
 func (h *Handler) SetCareerActive(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req SetActiveInput
@@ -404,8 +408,9 @@ func (h *Handler) CreatePosition(c *gin.Context) {
 }
 
 func (h *Handler) UpdatePosition(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req UpdateNameInput
@@ -420,8 +425,9 @@ func (h *Handler) UpdatePosition(c *gin.Context) {
 }
 
 func (h *Handler) SetPositionActive(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req SetActiveInput
@@ -458,8 +464,9 @@ func (h *Handler) CreateLanguage(c *gin.Context) {
 }
 
 func (h *Handler) UpdateLanguage(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req UpdateNameInput
@@ -474,8 +481,9 @@ func (h *Handler) UpdateLanguage(c *gin.Context) {
 }
 
 func (h *Handler) SetLanguageActive(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req SetActiveInput
@@ -512,8 +520,9 @@ func (h *Handler) CreateSkill(c *gin.Context) {
 }
 
 func (h *Handler) UpdateSkill(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req UpdateSkillInput
@@ -528,8 +537,9 @@ func (h *Handler) UpdateSkill(c *gin.Context) {
 }
 
 func (h *Handler) SetSkillActive(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req SetActiveInput

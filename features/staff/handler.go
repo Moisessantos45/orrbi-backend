@@ -6,7 +6,6 @@ import (
 	"orrbi/internal/shared/errorsx"
 	"orrbi/internal/shared/helper"
 	"orrbi/internal/shared/utils"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
@@ -65,7 +64,7 @@ func (h *Handler) ListStaff(c *gin.Context) {
 }
 
 func (h *Handler) GetStaffByAuthID(c *gin.Context) {
-	targetID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	targetID, err := utils.ValidateParamsId(c, "id")
 	if err != nil || targetID == 0 {
 		helper.RespondError(c, errorsx.BadRequest("ID de usuario inválido"))
 		return
@@ -167,7 +166,7 @@ func (h *Handler) UpdateUserStatus(c *gin.Context) {
 		return
 	}
 
-	targetID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	targetID, err := utils.ValidateParamsId(c, "id")
 	if err != nil || targetID == 0 {
 		helper.RespondError(c, errorsx.BadRequest("ID de usuario inválido"))
 		return
@@ -248,7 +247,7 @@ func (h *Handler) ReviewCompany(c *gin.Context) {
 		return
 	}
 
-	companyID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	companyID, err := utils.ValidateParamsId(c, "id")
 	if err != nil || companyID == 0 {
 		helper.RespondError(c, errorsx.BadRequest("ID de empresa inválido"))
 		return
@@ -277,7 +276,7 @@ func (h *Handler) ListCompanyApprovalLogs(c *gin.Context) {
 		return
 	}
 
-	companyID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	companyID, err := utils.ValidateParamsId(c, "id")
 	if err != nil || companyID == 0 {
 		helper.RespondError(c, errorsx.BadRequest("ID de empresa inválido"))
 		return

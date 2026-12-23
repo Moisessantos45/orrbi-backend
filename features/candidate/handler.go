@@ -6,7 +6,6 @@ import (
 	"orrbi/internal/shared/errorsx"
 	"orrbi/internal/shared/helper"
 	"orrbi/internal/shared/utils"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
@@ -127,15 +126,6 @@ func (h *Handler) GetMyTrajectories(c *gin.Context) {
 	})
 }
 
-func parseIDParam(c *gin.Context) (uint64, bool) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil || id == 0 {
-		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
-		return 0, false
-	}
-	return id, true
-}
-
 func (h *Handler) AddSkill(c *gin.Context) {
 	_, authID, err := utils.ExtractedParamsJwt(c)
 	if err != nil {
@@ -159,8 +149,9 @@ func (h *Handler) UpdateSkill(c *gin.Context) {
 		helper.RespondError(c, errorsx.ErrUnauthorized)
 		return
 	}
-	id, ok := parseIDParam(c)
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req UpdateSkillInput
@@ -180,8 +171,9 @@ func (h *Handler) DeleteSkill(c *gin.Context) {
 		helper.RespondError(c, errorsx.ErrUnauthorized)
 		return
 	}
-	id, ok := parseIDParam(c)
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	if err := h.s.DeleteSkill(c.Request.Context(), authID, id); err != nil {
@@ -214,8 +206,9 @@ func (h *Handler) UpdateLanguage(c *gin.Context) {
 		helper.RespondError(c, errorsx.ErrUnauthorized)
 		return
 	}
-	id, ok := parseIDParam(c)
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req UpdateLanguageInput
@@ -235,8 +228,9 @@ func (h *Handler) DeleteLanguage(c *gin.Context) {
 		helper.RespondError(c, errorsx.ErrUnauthorized)
 		return
 	}
-	id, ok := parseIDParam(c)
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	if err := h.s.DeleteLanguage(c.Request.Context(), authID, id); err != nil {
@@ -270,8 +264,9 @@ func (h *Handler) UpdateTrajectory(c *gin.Context) {
 		helper.RespondError(c, errorsx.ErrUnauthorized)
 		return
 	}
-	id, ok := parseIDParam(c)
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	var req UpdateTrajectoryInput
@@ -291,8 +286,9 @@ func (h *Handler) DeleteTrajectory(c *gin.Context) {
 		helper.RespondError(c, errorsx.ErrUnauthorized)
 		return
 	}
-	id, ok := parseIDParam(c)
-	if !ok {
+	id, err := utils.ValidateParamsId(c, "id")
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
 		return
 	}
 	if err := h.s.DeleteTrajectory(c.Request.Context(), authID, id); err != nil {
