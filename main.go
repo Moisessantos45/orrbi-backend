@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"orrbi/config"
 	"orrbi/config/db"
+	"orrbi/internal/routes"
 	"orrbi/internal/shared/embeddings"
 	"orrbi/internal/shared/helper"
 	"orrbi/internal/shared/middleware"
@@ -147,20 +148,18 @@ func main() {
 	// Los errores de validación usan los nombres del tag json (p. ej. first_name)
 	helper.RegisterJSONTagName()
 
-	// 	routes.Init()
-	// 	api := r.Group("/api/v1")
-	// 	{
-	// 		routes.UserRoutes(api)
-	// 		routes.SpaceRoutes(api)
-	// 		routes.SectionRoutes(api)
-	// 		routes.TaskRoutes(api)
-	// 		routes.StorageRoutes(api)
-	// 	}
-	//
-	// 	auth := api.Group("/auth")
-	// 	{
-	// 		routes.AuthRoutes(auth)
-	// 	}
+	routes.Init()
+	api := r.Group("/api/v1")
+	{
+		routes.CandidateRoutes(api)
+		routes.CompanyRoutes(api)
+		routes.StorageRoutes(api)
+	}
+
+	authGroup := api.Group("/auth")
+	{
+		routes.AuthRoutes(authGroup)
+	}
 
 	r.GET("/", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{

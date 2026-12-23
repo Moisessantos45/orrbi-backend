@@ -1,0 +1,16 @@
+# Reglas para Agentes de IA — Orrbi
+
+Cualquier modelo o asistente de IA que trabaje en este repositorio debe seguir estas reglas:
+
+1. **No agregar comentarios en el código:**
+   - No escribas comentarios (`//`, `/* */`, etc.) en archivos de código nuevo ni al editar archivos existentes, salvo petición explícita del usuario.
+
+2. **Respetar la estructura del proyecto:**
+   - Cada feature sigue el patrón `features/<modulo>/{domain.go, repository.go, usecase.go, handler.go}`.
+   - Toda creación y validación de entidades `models.*` debe hacerse mediante funciones constructoras (`New<Entidad>`) en `domain.go`, nunca instanciando structs de `models.*` directamente en `usecase.go`.
+   - En `repository.go`, usar structs de respuesta personalizados (no modelos originales `models.*`) y consultas únicas con `jsonb_agg` / `jsonb_build_object` (`*Raw []byte` + `json.Unmarshal`) para datos anidados. Separar sub-entidades independientes (skills, idiomas, trayectorias, etc.) en métodos propios.
+   - Usar `helper.TranslateDBError`, `helper.BindJSON`, `helper.RespondError` y `errorsx` para el manejo de errores.
+   - Mantener `json:"-"` en los campos de relación de `internal/models/models.go`.
+
+3. **Documentar fases y decisiones:**
+   - Mantener actualizados los documentos de cada fase y sus decisiones técnicas en `docs/plans/`.

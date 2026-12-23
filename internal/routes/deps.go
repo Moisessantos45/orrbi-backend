@@ -3,12 +3,11 @@ package routes
 import (
 	"orrbi/config"
 	"orrbi/config/db"
-	"orrbi/internal/features/auth"
-	"orrbi/internal/features/section"
-	"orrbi/internal/features/space"
-	"orrbi/internal/features/storage"
-	"orrbi/internal/features/tasks"
-	"orrbi/internal/features/user"
+	"orrbi/features/auth"
+	"orrbi/features/candidate"
+	"orrbi/features/company"
+	"orrbi/features/storage"
+	"orrbi/internal/shared/embeddings"
 	"orrbi/internal/shared/middleware"
 	"orrbi/internal/shared/utils"
 	"os"
@@ -17,15 +16,11 @@ import (
 )
 
 var (
-	maker  *utils.PasetoMaker
-	authUc auth.Service
-	userUc user.Service
-
-	spaceUc   space.Service
-	sectionUc section.Service
-	tasksUc   tasks.Service
-
-	storageUc storage.Service
+	maker       *utils.PasetoMaker
+	authUc      auth.Service
+	candidateUc candidate.Service
+	companyUc   company.Service
+	storageUc   storage.Service
 )
 
 func Init() {
@@ -40,17 +35,11 @@ func Init() {
 	aRp := auth.NewPostgresRepository(db.DB)
 	authUc = auth.NewUseCase(aRp, rd, maker, frontendURL)
 
-	uRp := user.NewPostgresRepository(db.DB)
-	userUc = user.NewUseCase(uRp, authUc, rd)
+	cRp := candidate.NewPostgresRepository(db.DB)
+	candidateUc = candidate.NewUseCase(cRp, rd, embeddings.DefaultQueue)
 
-	spRp := space.NewPostgresRepository(db.DB)
-	spaceUc = space.NewUseCase(spRp, authUc, rd, frontendURL)
-
-	secRp := section.NewPostgresRepository(db.DB)
-	sectionUc = section.NewUseCase(secRp, spaceUc, rd)
-
-	tRp := tasks.NewPostgresRepository(db.DB)
-	tasksUc = tasks.NewUseCase(tRp, spaceUc, sectionUc, rd)
+	compRp := company.NewPostgresRepository(db.DB)
+	companyUc = company.NewUseCase(compRp, rd)
 
 	stRp := storage.NewPostgresRepository(db.DB)
 	storageUc = storage.NewUseCase(stRp)
@@ -62,6 +51,10 @@ func authMiddleware() gin.HandlerFunc {
 
 func preAuthMiddleware() gin.HandlerFunc {
 	return middleware.PreAuthMiddleware(config.Rdb)
+}
+
+func oneTimeTokenMiddleware(purpose string) gin.HandlerFunc {
+	return middleware.OneTimeTokenMiddleware(maker, config.Rdb, purpose)
 }
 
 func idempotencyMiddleware() gin.HandlerFunc {

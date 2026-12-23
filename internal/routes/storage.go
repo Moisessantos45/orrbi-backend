@@ -2,7 +2,7 @@ package routes
 
 import (
 	"orrbi/config"
-	"orrbi/internal/features/storage"
+	"orrbi/features/storage"
 	"orrbi/internal/shared/middleware"
 
 	"github.com/gin-gonic/gin"
@@ -11,7 +11,6 @@ import (
 func StorageRoutes(rg *gin.RouterGroup) {
 	h := storage.NewStorageHandler(storageUc)
 
-	// Public routes (no auth middleware)
 	public := rg.Group("/storage/public")
 	{
 		public.GET("/:slug", h.GetBySlugPublic)
@@ -19,8 +18,6 @@ func StorageRoutes(rg *gin.RouterGroup) {
 
 	protected := rg.Group("/storage")
 	protected.Use(middleware.StorageAuthMiddleware(maker, config.Rdb))
-	// protected.Use(appMiddleware(AppCotizaERP))
-	// protected.Use(middleware.RateLimiterMiddleware(rate.Every(time.Minute/300), 300))
 	{
 		protected.GET("/:slug", h.GetBySlug)
 		protected.DELETE("/:slug", h.DeleteBySlug)
