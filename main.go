@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"orrbi/config"
 	"orrbi/config/db"
+	"orrbi/internal/shared/embeddings"
 	"orrbi/internal/shared/helper"
 	"orrbi/internal/shared/middleware"
 	"os"
@@ -56,6 +57,11 @@ func main() {
 		return
 	}
 
+	if err := embeddings.Init(context.Background(), config.Rdb, db.DB, 2); err != nil {
+		fmt.Println("Error initializing embeddings worker pool:", err)
+		return
+	}
+
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -99,8 +105,6 @@ func main() {
 		_ = r.SetTrustedProxies(nil)
 	}
 
-	// En producción Nginx ya aplica gzip en C; desactivarlo en Gin ahorra CPU/memoria
-	// y evita conflictos con IdempotencyMiddleware. Puede controlarse con ENABLE_GIN_GZIP.
 	if shouldEnableGinGzip(isProd) {
 		r.Use(gzip.Gzip(gzip.DefaultCompression,
 			gzip.WithExcludedPaths([]string{"/health", "/ready", "/api/test"}),
@@ -110,7 +114,6 @@ func main() {
 	r.Use(ginhelmet.Default())
 	r.Use(ginhelmet.Referrer())
 
-	// Orígenes permitidos: sin vacíos (variables sin definir) y sin el origen de desarrollo en producción.
 	candidates := []string{HOST_URL_PROD, HOST_API_PROD}
 	if !isProd {
 		candidates = append(candidates, HOST_URL_DEV, HOST_URL_DEV_V2)
@@ -205,6 +208,8 @@ func main() {
 	if err := httpSrv.Shutdown(ctx); err != nil {
 		log.Println("Server forced to shutdown:", err)
 	}
+
+	embeddings.Shutdown(10 * time.Second)
 
 	if config.Rdb != nil {
 		if err := config.Rdb.Close(); err != nil {
