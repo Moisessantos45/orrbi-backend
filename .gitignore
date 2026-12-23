@@ -1,0 +1,6 @@
+.env
+sql/
+docs/
+cmd/
+.agents/
+graphify-out/
