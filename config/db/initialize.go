@@ -39,6 +39,8 @@ func InitializeDatabase() error {
 		 ON job_offer_vectors USING hnsw (embedding vector_cosine_ops)`,
 		`CREATE INDEX IF NOT EXISTS idx_candidate_matches_interest_hnsw
 		 ON candidate_matches USING hnsw (interest_vector vector_cosine_ops)`,
+		`CREATE INDEX IF NOT EXISTS idx_job_offers_location_gist
+		 ON job_offers USING GIST (location)`,
 	}
 	for _, stmt := range vectorIndexes {
 		if err := DB.Exec(stmt).Error; err != nil {
