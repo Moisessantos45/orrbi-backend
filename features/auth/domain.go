@@ -18,6 +18,21 @@ const (
 	maxPasswordLen = 72 // límite real de bcrypt
 )
 
+var (
+	PublicRoleNames   = []string{"student", "graduate", "external", "company"}
+	InternalRoleNames = []string{"admin", "manager", "coordinator"}
+)
+
+func IsPublicRole(name string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(name))
+	for _, r := range PublicRoleNames {
+		if r == normalized {
+			return true
+		}
+	}
+	return false
+}
+
 type UserBasic struct {
 	ID    uint64 `gorm:"column:id"`
 	Email string `gorm:"column:email"`
@@ -32,6 +47,8 @@ type Repository interface {
 	WithTransaction(fn func(repo Repository) error) error
 	Register(user *models.Auth) error
 	GetRoleIDByName(name string) (uint64, error)
+	GetPublicRoles(ctx context.Context) ([]models.Role, error)
+	GetInternalRoles(ctx context.Context) ([]models.Role, error)
 	GetStatusIDByName(name string) (uint64, error)
 	GetByEmail(email string) (*models.Auth, error)
 	GetByEmailAny(email string) (*models.Auth, error)
@@ -57,6 +74,8 @@ type Service interface {
 	GetSession(userId uint64) (*models.Auth, error)
 	GetBasicByID(id uint64) (*UserBasic, error)
 	GetBasicByEmail(email string) (*UserBasic, error)
+	GetPublicRoles(ctx context.Context) ([]models.Role, error)
+	GetInternalRoles(ctx context.Context) ([]models.Role, error)
 	VerifyEmail(email string) error
 	ExistsByEmail(email string) (bool, error)
 	Register(ctx context.Context, email string, password string, roleName string) (*models.Auth, error)

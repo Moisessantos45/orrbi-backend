@@ -195,6 +195,26 @@ func (h *Handler) Verify2FALogin(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": user, "message": "Login exitoso"})
 }
 
+func (h *Handler) GetPublicRoles(c *gin.Context) {
+	roles, err := h.s.GetPublicRoles(c.Request.Context())
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": roles, "message": "Roles públicos obtenidos exitosamente"})
+}
+
+func (h *Handler) GetInternalRoles(c *gin.Context) {
+	roles, err := h.s.GetInternalRoles(c.Request.Context())
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": roles, "message": "Roles internos obtenidos exitosamente"})
+}
+
 func (h *Handler) Register(c *gin.Context) {
 	ctx := c.Request.Context()
 

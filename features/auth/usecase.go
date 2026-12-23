@@ -256,6 +256,22 @@ func (a *UseCase) GetBasicByEmail(email string) (*UserBasic, error) {
 	return a.repo.GetBasicByEmail(normalized)
 }
 
+func (a *UseCase) GetPublicRoles(ctx context.Context) ([]models.Role, error) {
+	roles, err := a.repo.GetPublicRoles(ctx)
+	if err != nil {
+		return nil, errorsx.Internal("No se pudieron obtener los roles públicos", err)
+	}
+	return roles, nil
+}
+
+func (a *UseCase) GetInternalRoles(ctx context.Context) ([]models.Role, error) {
+	roles, err := a.repo.GetInternalRoles(ctx)
+	if err != nil {
+		return nil, errorsx.Internal("No se pudieron obtener los roles internos", err)
+	}
+	return roles, nil
+}
+
 func (a *UseCase) loginWithPlatform(ctx context.Context, email string, password string, platform string) (*models.Auth, string, error) {
 	normalized := NormalizeEmail(email)
 	if !IsValidEmail(normalized) || password == "" || len(password) < minPasswordLen {
@@ -445,6 +461,10 @@ func (a *UseCase) Register(ctx context.Context, email string, password string, r
 	role := strings.TrimSpace(strings.ToLower(roleName))
 	if role == "" {
 		role = DefaultRole
+	}
+
+	if !IsPublicRole(role) {
+		return nil, errorsx.BadRequest("El rol seleccionado no está permitido para registro público")
 	}
 
 	roleID, err := a.repo.GetRoleIDByName(role)

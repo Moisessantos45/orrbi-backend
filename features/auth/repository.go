@@ -39,6 +39,30 @@ func (r *PostgresRepository) GetRoleIDByName(name string) (uint64, error) {
 	return id, nil
 }
 
+func (r *PostgresRepository) GetPublicRoles(ctx context.Context) ([]models.Role, error) {
+	var roles []models.Role
+	err := r.db.WithContext(ctx).
+		Where("name IN ?", PublicRoleNames).
+		Order("id ASC").
+		Find(&roles).Error
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	return roles, nil
+}
+
+func (r *PostgresRepository) GetInternalRoles(ctx context.Context) ([]models.Role, error) {
+	var roles []models.Role
+	err := r.db.WithContext(ctx).
+		Where("name IN ?", InternalRoleNames).
+		Order("id ASC").
+		Find(&roles).Error
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	return roles, nil
+}
+
 func (r *PostgresRepository) GetStatusIDByName(name string) (uint64, error) {
 	var id uint64
 	err := r.db.Model(&models.StatusUser{}).Select("id").Where("name = ?", name).Take(&id).Error
