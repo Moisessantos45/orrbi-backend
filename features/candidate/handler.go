@@ -6,6 +6,7 @@ import (
 	"orrbi/internal/shared/errorsx"
 	"orrbi/internal/shared/helper"
 	"orrbi/internal/shared/utils"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
@@ -124,6 +125,181 @@ func (h *Handler) GetMyTrajectories(c *gin.Context) {
 		"data":    trajectories,
 		"success": true,
 	})
+}
+
+func parseIDParam(c *gin.Context) (uint64, bool) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID inválido"))
+		return 0, false
+	}
+	return id, true
+}
+
+func (h *Handler) AddSkill(c *gin.Context) {
+	_, authID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+	var req AddSkillInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+	if err := h.s.AddSkill(c.Request.Context(), authID, req); err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"message": "Habilidad agregada exitosamente", "success": true})
+}
+
+func (h *Handler) UpdateSkill(c *gin.Context) {
+	_, authID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+	id, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+	var req UpdateSkillInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+	if err := h.s.UpdateSkill(c.Request.Context(), authID, id, req); err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Habilidad actualizada exitosamente", "success": true})
+}
+
+func (h *Handler) DeleteSkill(c *gin.Context) {
+	_, authID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+	id, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+	if err := h.s.DeleteSkill(c.Request.Context(), authID, id); err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Habilidad eliminada exitosamente", "success": true})
+}
+
+func (h *Handler) AddLanguage(c *gin.Context) {
+	_, authID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+	var req AddLanguageInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+	if err := h.s.AddLanguage(c.Request.Context(), authID, req); err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"message": "Idioma agregado exitosamente", "success": true})
+}
+
+func (h *Handler) UpdateLanguage(c *gin.Context) {
+	_, authID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+	id, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+	var req UpdateLanguageInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+	if err := h.s.UpdateLanguage(c.Request.Context(), authID, id, req); err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Idioma actualizado exitosamente", "success": true})
+}
+
+func (h *Handler) DeleteLanguage(c *gin.Context) {
+	_, authID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+	id, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+	if err := h.s.DeleteLanguage(c.Request.Context(), authID, id); err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Idioma eliminado exitosamente", "success": true})
+}
+
+func (h *Handler) CreateTrajectory(c *gin.Context) {
+	_, authID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+	var req CreateTrajectoryInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+	created, err := h.s.CreateTrajectory(c.Request.Context(), authID, req)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"message": "Trayectoria agregada exitosamente", "data": created, "success": true})
+}
+
+func (h *Handler) UpdateTrajectory(c *gin.Context) {
+	_, authID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+	id, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+	var req UpdateTrajectoryInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+	if err := h.s.UpdateTrajectory(c.Request.Context(), authID, id, req); err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Trayectoria actualizada exitosamente", "success": true})
+}
+
+func (h *Handler) DeleteTrajectory(c *gin.Context) {
+	_, authID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+	id, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+	if err := h.s.DeleteTrajectory(c.Request.Context(), authID, id); err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Trayectoria eliminada exitosamente", "success": true})
 }
 
 func (h *Handler) UpdateProfile(c *gin.Context) {

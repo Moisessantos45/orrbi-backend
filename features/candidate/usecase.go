@@ -117,6 +117,118 @@ func (uc *UseCase) GetTrajectoriesByAuthID(ctx context.Context, authID uint64) (
 	return uc.repo.GetTrajectoriesByAuthID(ctx, authID)
 }
 
+func (uc *UseCase) AddSkill(ctx context.Context, authID uint64, input AddSkillInput) error {
+	entity, err := NewUserSkill(authID, input)
+	if err != nil {
+		return err
+	}
+	if err := uc.repo.AddSkill(ctx, entity); err != nil {
+		return err
+	}
+	uc.enqueueEmbedding(ctx, authID)
+	return nil
+}
+
+func (uc *UseCase) UpdateSkill(ctx context.Context, authID uint64, id uint64, input UpdateSkillInput) error {
+	if authID == 0 || id == 0 {
+		return errorsx.BadRequest("Parámetros inválidos")
+	}
+	if input.Level < 1 || input.Level > 3 {
+		return errorsx.BadRequest("El nivel de habilidad debe estar entre 1 y 3")
+	}
+	if err := uc.repo.UpdateSkillLevel(ctx, authID, id, input.Level); err != nil {
+		return err
+	}
+	uc.enqueueEmbedding(ctx, authID)
+	return nil
+}
+
+func (uc *UseCase) DeleteSkill(ctx context.Context, authID uint64, id uint64) error {
+	if authID == 0 || id == 0 {
+		return errorsx.BadRequest("Parámetros inválidos")
+	}
+	if err := uc.repo.DeleteSkill(ctx, authID, id); err != nil {
+		return err
+	}
+	uc.enqueueEmbedding(ctx, authID)
+	return nil
+}
+
+func (uc *UseCase) AddLanguage(ctx context.Context, authID uint64, input AddLanguageInput) error {
+	entity, err := NewUserLanguage(authID, input)
+	if err != nil {
+		return err
+	}
+	return uc.repo.AddLanguage(ctx, entity)
+}
+
+func (uc *UseCase) UpdateLanguage(ctx context.Context, authID uint64, id uint64, input UpdateLanguageInput) error {
+	if authID == 0 || id == 0 {
+		return errorsx.BadRequest("Parámetros inválidos")
+	}
+	level, rank, err := ResolveLanguageLevel(input.Level)
+	if err != nil {
+		return err
+	}
+	return uc.repo.UpdateLanguageLevel(ctx, authID, id, level, rank)
+}
+
+func (uc *UseCase) DeleteLanguage(ctx context.Context, authID uint64, id uint64) error {
+	if authID == 0 || id == 0 {
+		return errorsx.BadRequest("Parámetros inválidos")
+	}
+	return uc.repo.DeleteLanguage(ctx, authID, id)
+}
+
+func (uc *UseCase) CreateTrajectory(ctx context.Context, authID uint64, input CreateTrajectoryInput) (*TrajectoryDetail, error) {
+	entity, err := NewTrajectory(authID, input)
+	if err != nil {
+		return nil, err
+	}
+	if err := uc.repo.CreateTrajectory(ctx, entity); err != nil {
+		return nil, err
+	}
+	uc.enqueueEmbedding(ctx, authID)
+	return &TrajectoryDetail{
+		ID:          entity.ID,
+		Title:       entity.Title,
+		CompanyName: entity.CompanyName,
+		Position:    entity.Position,
+		Description: entity.Description,
+		StartDate:   entity.StartDate,
+		EndDate:     entity.EndDate,
+	}, nil
+}
+
+func (uc *UseCase) UpdateTrajectory(ctx context.Context, authID uint64, id uint64, input UpdateTrajectoryInput) error {
+	if authID == 0 || id == 0 {
+		return errorsx.BadRequest("Parámetros inválidos")
+	}
+	data, err := BuildTrajectoryUpdateData(input)
+	if err != nil {
+		return err
+	}
+	if len(data) == 0 {
+		return errorsx.BadRequest("No se enviaron campos para actualizar")
+	}
+	if err := uc.repo.UpdateTrajectory(ctx, authID, id, data); err != nil {
+		return err
+	}
+	uc.enqueueEmbedding(ctx, authID)
+	return nil
+}
+
+func (uc *UseCase) DeleteTrajectory(ctx context.Context, authID uint64, id uint64) error {
+	if authID == 0 || id == 0 {
+		return errorsx.BadRequest("Parámetros inválidos")
+	}
+	if err := uc.repo.DeleteTrajectory(ctx, authID, id); err != nil {
+		return err
+	}
+	uc.enqueueEmbedding(ctx, authID)
+	return nil
+}
+
 func (uc *UseCase) CompleteProfile(ctx context.Context, authID uint64, input CompleteProfileInput) (*CandidateProfileDetail, error) {
 	if authID == 0 {
 		return nil, errorsx.BadRequest("ID de autenticación inválido")

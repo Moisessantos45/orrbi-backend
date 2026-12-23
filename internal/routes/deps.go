@@ -5,6 +5,7 @@ import (
 	"orrbi/config/db"
 	"orrbi/features/auth"
 	"orrbi/features/candidate"
+	"orrbi/features/catalog"
 	"orrbi/features/company"
 	"orrbi/features/staff"
 	"orrbi/features/storage"
@@ -20,6 +21,7 @@ var (
 	maker       *utils.PasetoMaker
 	authUc      auth.Service
 	candidateUc candidate.Service
+	catalogUc   catalog.Service
 	companyUc   company.Service
 	staffUc     staff.Service
 	storageUc   storage.Service
@@ -39,6 +41,9 @@ func Init() {
 
 	cRp := candidate.NewPostgresRepository(db.DB)
 	candidateUc = candidate.NewUseCase(cRp, rd, embeddings.DefaultQueue)
+
+	catRp := catalog.NewPostgresRepository(db.DB)
+	catalogUc = catalog.NewUseCase(catRp, rd)
 
 	compRp := company.NewPostgresRepository(db.DB)
 	companyUc = company.NewUseCase(compRp, rd)

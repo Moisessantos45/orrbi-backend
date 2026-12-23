@@ -151,6 +151,7 @@ func main() {
 	routes.Init()
 	api := r.Group("/api/v1")
 	{
+		routes.CatalogRoutes(api)
 		routes.CandidateRoutes(api)
 		routes.CompanyRoutes(api)
 		routes.StaffRoutes(api)

@@ -206,6 +206,102 @@ func (r *PostgresRepository) GetTrajectoriesByAuthID(ctx context.Context, authID
 	return trajectories, nil
 }
 
+func (r *PostgresRepository) AddSkill(ctx context.Context, skill *models.UserSkill) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(skill).Error)
+}
+
+func (r *PostgresRepository) UpdateSkillLevel(ctx context.Context, authID uint64, id uint64, level uint8) error {
+	result := r.db.WithContext(ctx).
+		Model(&models.UserSkill{}).
+		Where("id = ? AND auth_id = ?", id, authID).
+		Update("level", level)
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepository) DeleteSkill(ctx context.Context, authID uint64, id uint64) error {
+	result := r.db.WithContext(ctx).
+		Where("id = ? AND auth_id = ?", id, authID).
+		Delete(&models.UserSkill{})
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepository) AddLanguage(ctx context.Context, language *models.UserLanguage) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(language).Error)
+}
+
+func (r *PostgresRepository) UpdateLanguageLevel(ctx context.Context, authID uint64, id uint64, level string, levelRank uint8) error {
+	result := r.db.WithContext(ctx).
+		Model(&models.UserLanguage{}).
+		Where("id = ? AND auth_id = ?", id, authID).
+		Updates(map[string]any{
+			"level":      level,
+			"level_rank": levelRank,
+		})
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepository) DeleteLanguage(ctx context.Context, authID uint64, id uint64) error {
+	result := r.db.WithContext(ctx).
+		Where("id = ? AND auth_id = ?", id, authID).
+		Delete(&models.UserLanguage{})
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepository) CreateTrajectory(ctx context.Context, trajectory *models.Trajectory) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(trajectory).Error)
+}
+
+func (r *PostgresRepository) UpdateTrajectory(ctx context.Context, authID uint64, id uint64, data map[string]any) error {
+	result := r.db.WithContext(ctx).
+		Model(&models.Trajectory{}).
+		Where("id = ? AND auth_id = ?", id, authID).
+		Updates(data)
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepository) DeleteTrajectory(ctx context.Context, authID uint64, id uint64) error {
+	result := r.db.WithContext(ctx).
+		Where("id = ? AND auth_id = ?", id, authID).
+		Delete(&models.Trajectory{})
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
 func (r *PostgresRepository) CreateProfile(ctx context.Context, profile *models.CandidateProfile) error {
 	return helper.TranslateDBError(r.db.WithContext(ctx).Create(profile).Error)
 }

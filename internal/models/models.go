@@ -70,16 +70,18 @@ type UploadedFile struct {
 }
 
 type Campus struct {
-	ID   uint64 `json:"id" gorm:"primaryKey"`
-	Name string `json:"name" gorm:"size:150;unique;not null"`
+	ID     uint64 `json:"id" gorm:"primaryKey"`
+	Name   string `json:"name" gorm:"size:150;unique;not null"`
+	Active bool   `json:"active" gorm:"default:true;not null;index"`
 
 	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
 }
 
 type Faculty struct {
-	ID   uint64 `json:"id" gorm:"primaryKey"`
-	Name string `json:"name" gorm:"size:150;unique;not null"`
+	ID     uint64 `json:"id" gorm:"primaryKey"`
+	Name   string `json:"name" gorm:"size:150;unique;not null"`
+	Active bool   `json:"active" gorm:"default:true;not null;index"`
 
 	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
@@ -89,6 +91,7 @@ type Career struct {
 	ID        uint64 `json:"id" gorm:"primaryKey"`
 	FacultyID uint64 `json:"faculty_id" gorm:"not null;index;uniqueIndex:idx_career_faculty_name"`
 	Name      string `json:"name" gorm:"size:150;not null;uniqueIndex:idx_career_faculty_name"`
+	Active    bool   `json:"active" gorm:"default:true;not null;index"`
 
 	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
@@ -97,16 +100,18 @@ type Career struct {
 }
 
 type Position struct {
-	ID   uint64 `json:"id" gorm:"primaryKey"`
-	Name string `json:"name" gorm:"size:150;unique;not null"`
+	ID     uint64 `json:"id" gorm:"primaryKey"`
+	Name   string `json:"name" gorm:"size:150;unique;not null"`
+	Active bool   `json:"active" gorm:"default:true;not null;index"`
 
 	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
 }
 
 type Country struct {
-	ID   uint64 `json:"id" gorm:"primaryKey"`
-	Name string `json:"name" gorm:"size:100;unique;not null"`
+	ID     uint64 `json:"id" gorm:"primaryKey"`
+	Name   string `json:"name" gorm:"size:100;unique;not null"`
+	Active bool   `json:"active" gorm:"default:true;not null;index"`
 
 	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
@@ -116,6 +121,7 @@ type State struct {
 	ID        uint64 `json:"id" gorm:"primaryKey"`
 	CountryID uint64 `json:"country_id" gorm:"not null;index;uniqueIndex:idx_state_country_name"`
 	Name      string `json:"name" gorm:"size:100;not null;uniqueIndex:idx_state_country_name"`
+	Active    bool   `json:"active" gorm:"default:true;not null;index"`
 
 	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
@@ -127,6 +133,7 @@ type City struct {
 	ID      uint64 `json:"id" gorm:"primaryKey"`
 	StateID uint64 `json:"state_id" gorm:"not null;index;uniqueIndex:idx_city_state_name"`
 	Name    string `json:"name" gorm:"size:100;not null;uniqueIndex:idx_city_state_name"`
+	Active  bool   `json:"active" gorm:"default:true;not null;index"`
 
 	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
@@ -215,8 +222,9 @@ type AcademicProfile struct {
 }
 
 type Language struct {
-	ID   uint64 `json:"id" gorm:"primaryKey"`
-	Name string `json:"name" gorm:"size:100;unique;not null"`
+	ID     uint64 `json:"id" gorm:"primaryKey"`
+	Name   string `json:"name" gorm:"size:100;unique;not null"`
+	Active bool   `json:"active" gorm:"default:true;not null;index"`
 
 	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
@@ -351,16 +359,18 @@ type StatusJobOffer struct {
 }
 
 type JobModality struct {
-	ID   uint64 `json:"id" gorm:"primaryKey"`
-	Name string `json:"name" gorm:"size:100;unique;not null"` // ej. presencial, híbrido, remoto
+	ID     uint64 `json:"id" gorm:"primaryKey"`
+	Name   string `json:"name" gorm:"size:100;unique;not null"`
+	Active bool   `json:"active" gorm:"default:true;not null;index"`
 
 	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
 }
 
 type JobType struct {
-	ID   uint64 `json:"id" gorm:"primaryKey"`
-	Name string `json:"name" gorm:"size:100;unique;not null"` // ej. prácticas, servicio social, becario, medio tiempo, tiempo completo
+	ID     uint64 `json:"id" gorm:"primaryKey"`
+	Name   string `json:"name" gorm:"size:100;unique;not null"`
+	Active bool   `json:"active" gorm:"default:true;not null;index"`
 
 	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
@@ -478,8 +488,9 @@ type Postulation struct {
 
 type Skill struct {
 	ID       uint64 `json:"id" gorm:"primaryKey"`
-	Name     string `json:"name" gorm:"size:100;uniqueIndex;not null"` // ej. Go, PostgreSQL, Docker
-	Category string `json:"category" gorm:"size:50;index"`             // ej. language, framework, tool
+	Name     string `json:"name" gorm:"size:100;uniqueIndex;not null"`
+	Category string `json:"category" gorm:"size:50;index"`
+	Active   bool   `json:"active" gorm:"default:true;not null;index"`
 
 	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`

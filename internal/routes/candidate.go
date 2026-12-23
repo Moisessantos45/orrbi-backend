@@ -16,10 +16,22 @@ func CandidateRoutes(rg *gin.RouterGroup) {
 		protected.POST("/profile", h.CompleteProfile)
 		protected.GET("/profile", h.GetMyProfile)
 		protected.PATCH("/profile", h.UpdateProfile)
-		protected.GET("/skills", h.GetMySkills)
-		protected.GET("/languages", h.GetMyLanguages)
-		protected.GET("/trajectories", h.GetMyTrajectories)
 		protected.POST("/avatar", h.UploadAvatar)
 		protected.POST("/cv", h.UploadCV)
+
+		protected.GET("/skills", h.GetMySkills)
+		protected.POST("/skills", h.AddSkill)
+		protected.PATCH("/skills/:id", h.UpdateSkill)
+		protected.DELETE("/skills/:id", h.DeleteSkill)
+
+		protected.GET("/languages", h.GetMyLanguages)
+		protected.POST("/languages", h.AddLanguage)
+		protected.PATCH("/languages/:id", h.UpdateLanguage)
+		protected.DELETE("/languages/:id", h.DeleteLanguage)
+
+		protected.GET("/trajectories", h.GetMyTrajectories)
+		protected.POST("/trajectories", h.CreateTrajectory)
+		protected.PATCH("/trajectories/:id", h.UpdateTrajectory)
+		protected.DELETE("/trajectories/:id", h.DeleteTrajectory)
 	}
 }

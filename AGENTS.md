@@ -11,6 +11,7 @@ Cualquier modelo o asistente de IA que trabaje en este repositorio debe seguir e
    - En `repository.go`, usar structs de respuesta personalizados (no modelos originales `models.*`) y consultas únicas con `jsonb_agg` / `jsonb_build_object` (`*Raw []byte` + `json.Unmarshal`) para datos anidados. Separar sub-entidades independientes (skills, idiomas, trayectorias, etc.) en métodos propios.
    - Usar `helper.TranslateDBError`, `helper.BindJSON`, `helper.RespondError` y `errorsx` para el manejo de errores.
    - Mantener `json:"-"` en los campos de relación de `internal/models/models.go`.
+   - No eliminar físicamente catálogos/datos maestros: usar `Active bool` para desactivar o reactivar (`PATCH /:id/status`).
 
 3. **Documentar fases y decisiones:**
    - Mantener actualizados los documentos de cada fase y sus decisiones técnicas en `docs/plans/`.

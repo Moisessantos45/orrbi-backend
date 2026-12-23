@@ -123,6 +123,42 @@ type TrajectoryDetail struct {
 	EndDate     *time.Time `json:"end_date,omitempty" gorm:"column:end_date"`
 }
 
+type AddSkillInput struct {
+	SkillID uint64 `json:"skill_id" binding:"required"`
+	Level   uint8  `json:"level" binding:"required,min=1,max=3"`
+}
+
+type UpdateSkillInput struct {
+	Level uint8 `json:"level" binding:"required,min=1,max=3"`
+}
+
+type AddLanguageInput struct {
+	LanguageID uint64 `json:"language_id" binding:"required"`
+	Level      string `json:"level" binding:"required"`
+}
+
+type UpdateLanguageInput struct {
+	Level string `json:"level" binding:"required"`
+}
+
+type CreateTrajectoryInput struct {
+	Title       string  `json:"title" binding:"required,min=2,max=100"`
+	CompanyName string  `json:"company_name" binding:"required,min=2,max=100"`
+	Position    string  `json:"position" binding:"required,min=2,max=100"`
+	Description string  `json:"description"`
+	StartDate   string  `json:"start_date" binding:"required"`
+	EndDate     *string `json:"end_date,omitempty"`
+}
+
+type UpdateTrajectoryInput struct {
+	Title       *string `json:"title,omitempty" binding:"omitempty,min=2,max=100"`
+	CompanyName *string `json:"company_name,omitempty" binding:"omitempty,min=2,max=100"`
+	Position    *string `json:"position,omitempty" binding:"omitempty,min=2,max=100"`
+	Description *string `json:"description,omitempty"`
+	StartDate   *string `json:"start_date,omitempty"`
+	EndDate     *string `json:"end_date,omitempty"`
+}
+
 type CandidateProfileDetail struct {
 	ID                  uint64                    `json:"id" gorm:"column:id"`
 	AuthID              uint64                    `json:"auth_id" gorm:"column:auth_id"`
@@ -164,8 +200,17 @@ type Repository interface {
 	GetProfileIDByAuthID(ctx context.Context, authID uint64) (uint64, error)
 	GetByAuthID(ctx context.Context, authID uint64) (*CandidateProfileDetail, error)
 	GetSkillsByAuthID(ctx context.Context, authID uint64) ([]CandidateSkillDetail, error)
+	AddSkill(ctx context.Context, skill *models.UserSkill) error
+	UpdateSkillLevel(ctx context.Context, authID uint64, id uint64, level uint8) error
+	DeleteSkill(ctx context.Context, authID uint64, id uint64) error
 	GetLanguagesByAuthID(ctx context.Context, authID uint64) ([]CandidateLanguageDetail, error)
+	AddLanguage(ctx context.Context, language *models.UserLanguage) error
+	UpdateLanguageLevel(ctx context.Context, authID uint64, id uint64, level string, levelRank uint8) error
+	DeleteLanguage(ctx context.Context, authID uint64, id uint64) error
 	GetTrajectoriesByAuthID(ctx context.Context, authID uint64) ([]TrajectoryDetail, error)
+	CreateTrajectory(ctx context.Context, trajectory *models.Trajectory) error
+	UpdateTrajectory(ctx context.Context, authID uint64, id uint64, data map[string]any) error
+	DeleteTrajectory(ctx context.Context, authID uint64, id uint64) error
 	CreateProfile(ctx context.Context, profile *models.CandidateProfile) error
 	CreateAcademicProfile(ctx context.Context, academic *models.AcademicProfile) error
 	CreateCandidateMatch(ctx context.Context, match *models.CandidateMatch) error
@@ -182,8 +227,17 @@ type Service interface {
 	CompleteProfile(ctx context.Context, authID uint64, input CompleteProfileInput) (*CandidateProfileDetail, error)
 	GetByAuthID(ctx context.Context, authID uint64) (*CandidateProfileDetail, error)
 	GetSkillsByAuthID(ctx context.Context, authID uint64) ([]CandidateSkillDetail, error)
+	AddSkill(ctx context.Context, authID uint64, input AddSkillInput) error
+	UpdateSkill(ctx context.Context, authID uint64, id uint64, input UpdateSkillInput) error
+	DeleteSkill(ctx context.Context, authID uint64, id uint64) error
 	GetLanguagesByAuthID(ctx context.Context, authID uint64) ([]CandidateLanguageDetail, error)
+	AddLanguage(ctx context.Context, authID uint64, input AddLanguageInput) error
+	UpdateLanguage(ctx context.Context, authID uint64, id uint64, input UpdateLanguageInput) error
+	DeleteLanguage(ctx context.Context, authID uint64, id uint64) error
 	GetTrajectoriesByAuthID(ctx context.Context, authID uint64) ([]TrajectoryDetail, error)
+	CreateTrajectory(ctx context.Context, authID uint64, input CreateTrajectoryInput) (*TrajectoryDetail, error)
+	UpdateTrajectory(ctx context.Context, authID uint64, id uint64, input UpdateTrajectoryInput) error
+	DeleteTrajectory(ctx context.Context, authID uint64, id uint64) error
 	UpdateProfile(ctx context.Context, authID uint64, input UpdateProfileInput) error
 	UploadAvatar(ctx context.Context, authID uint64, slug string, path string, mimeType string, size int64) error
 	UploadCV(ctx context.Context, authID uint64, slug string, path string, mimeType string, size int64) error
@@ -336,6 +390,142 @@ func NewFile(authorID uint64, slug string, path string, mimeType string, size in
 		MimeType: trimmedMime,
 		Size:     size,
 	}, nil
+}
+
+func ResolveLanguageLevel(raw string) (string, uint8, error) {
+	switch strings.ToUpper(strings.TrimSpace(raw)) {
+	case "A1":
+		return "A1", 1, nil
+	case "A2":
+		return "A2", 2, nil
+	case "B1":
+		return "B1", 3, nil
+	case "B2":
+		return "B2", 4, nil
+	case "C1":
+		return "C1", 5, nil
+	case "C2":
+		return "C2", 6, nil
+	case "NATIVO", "NATIVE":
+		return "Nativo", 7, nil
+	default:
+		return "", 0, errorsx.BadRequest("Nivel de idioma inválido; permitidos: A1, A2, B1, B2, C1, C2, Nativo")
+	}
+}
+
+func NewUserSkill(authID uint64, input AddSkillInput) (*models.UserSkill, error) {
+	if authID == 0 {
+		return nil, errorsx.BadRequest("ID de autenticación inválido")
+	}
+	if input.SkillID == 0 {
+		return nil, errorsx.BadRequest("La habilidad es obligatoria")
+	}
+	if input.Level < 1 || input.Level > 3 {
+		return nil, errorsx.BadRequest("El nivel de habilidad debe estar entre 1 y 3")
+	}
+
+	return &models.UserSkill{
+		AuthID:  authID,
+		SkillID: input.SkillID,
+		Level:   input.Level,
+	}, nil
+}
+
+func NewUserLanguage(authID uint64, input AddLanguageInput) (*models.UserLanguage, error) {
+	if authID == 0 {
+		return nil, errorsx.BadRequest("ID de autenticación inválido")
+	}
+	if input.LanguageID == 0 {
+		return nil, errorsx.BadRequest("El idioma es obligatorio")
+	}
+	level, rank, err := ResolveLanguageLevel(input.Level)
+	if err != nil {
+		return nil, err
+	}
+
+	return &models.UserLanguage{
+		AuthID:     authID,
+		LanguageID: input.LanguageID,
+		Level:      level,
+		LevelRank:  rank,
+	}, nil
+}
+
+func ParseDateRequired(raw string) (time.Time, error) {
+	parsed, err := time.Parse("2006-01-02", strings.TrimSpace(raw))
+	if err != nil {
+		return time.Time{}, errorsx.BadRequest("Formato de fecha inválido, usa YYYY-MM-DD")
+	}
+	return parsed, nil
+}
+
+func NewTrajectory(authID uint64, input CreateTrajectoryInput) (*models.Trajectory, error) {
+	if authID == 0 {
+		return nil, errorsx.BadRequest("ID de autenticación inválido")
+	}
+
+	title := strings.TrimSpace(input.Title)
+	companyName := strings.TrimSpace(input.CompanyName)
+	position := strings.TrimSpace(input.Position)
+	if len(title) < 2 || len(title) > 100 || len(companyName) < 2 || len(companyName) > 100 || len(position) < 2 || len(position) > 100 {
+		return nil, errorsx.BadRequest("Título, empresa y puesto deben tener entre 2 y 100 caracteres")
+	}
+
+	startDate, err := ParseDateRequired(input.StartDate)
+	if err != nil {
+		return nil, err
+	}
+
+	endDate, err := ParseBirthDate(input.EndDate)
+	if err != nil {
+		return nil, errorsx.BadRequest("Formato de fecha de fin inválido, usa YYYY-MM-DD")
+	}
+	if endDate != nil && endDate.Before(startDate) {
+		return nil, errorsx.BadRequest("La fecha de fin no puede ser anterior a la fecha de inicio")
+	}
+
+	return &models.Trajectory{
+		AuthID:      authID,
+		Title:       title,
+		CompanyName: companyName,
+		Position:    position,
+		Description: strings.TrimSpace(input.Description),
+		StartDate:   startDate,
+		EndDate:     endDate,
+	}, nil
+}
+
+func BuildTrajectoryUpdateData(input UpdateTrajectoryInput) (map[string]any, error) {
+	data := make(map[string]any)
+
+	if input.Title != nil && strings.TrimSpace(*input.Title) != "" {
+		data["title"] = strings.TrimSpace(*input.Title)
+	}
+	if input.CompanyName != nil && strings.TrimSpace(*input.CompanyName) != "" {
+		data["company_name"] = strings.TrimSpace(*input.CompanyName)
+	}
+	if input.Position != nil && strings.TrimSpace(*input.Position) != "" {
+		data["position"] = strings.TrimSpace(*input.Position)
+	}
+	if input.Description != nil {
+		data["description"] = strings.TrimSpace(*input.Description)
+	}
+	if input.StartDate != nil {
+		startDate, err := ParseDateRequired(*input.StartDate)
+		if err != nil {
+			return nil, err
+		}
+		data["start_date"] = startDate
+	}
+	if input.EndDate != nil {
+		endDate, err := ParseBirthDate(input.EndDate)
+		if err != nil {
+			return nil, errorsx.BadRequest("Formato de fecha de fin inválido, usa YYYY-MM-DD")
+		}
+		data["end_date"] = endDate
+	}
+
+	return data, nil
 }
 
 func BuildCandidateUpdateData(input UpdateProfileInput) (map[string]any, error) {
