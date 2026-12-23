@@ -44,7 +44,7 @@ func AuthRoutes(rg *gin.RouterGroup) {
 	protected.Use(idempotencyMiddleware())
 	{
 		protected.GET("/session", h.GetSession)
-		protected.GET("/roles/internal", h.GetInternalRoles)
+		protected.GET("/roles/internal", requireRolesMiddleware("admin", "manager"), h.GetInternalRoles)
 		protected.POST("/verify-email", h.VerifyEmail)
 		protected.PATCH("/change-password", h.UpdatePassword)
 		protected.POST("/2fa/enable", h.EnableTWOFA)

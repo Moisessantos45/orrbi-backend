@@ -153,6 +153,7 @@ func main() {
 	{
 		routes.CandidateRoutes(api)
 		routes.CompanyRoutes(api)
+		routes.StaffRoutes(api)
 		routes.StorageRoutes(api)
 	}
 

@@ -6,6 +6,7 @@ import (
 	"orrbi/features/auth"
 	"orrbi/features/candidate"
 	"orrbi/features/company"
+	"orrbi/features/staff"
 	"orrbi/features/storage"
 	"orrbi/internal/shared/embeddings"
 	"orrbi/internal/shared/middleware"
@@ -20,6 +21,7 @@ var (
 	authUc      auth.Service
 	candidateUc candidate.Service
 	companyUc   company.Service
+	staffUc     staff.Service
 	storageUc   storage.Service
 )
 
@@ -41,6 +43,9 @@ func Init() {
 	compRp := company.NewPostgresRepository(db.DB)
 	companyUc = company.NewUseCase(compRp, rd)
 
+	staffRp := staff.NewPostgresRepository(db.DB)
+	staffUc = staff.NewUseCase(staffRp, rd)
+
 	stRp := storage.NewPostgresRepository(db.DB)
 	storageUc = storage.NewUseCase(stRp)
 }
@@ -55,6 +60,10 @@ func preAuthMiddleware() gin.HandlerFunc {
 
 func oneTimeTokenMiddleware(purpose string) gin.HandlerFunc {
 	return middleware.OneTimeTokenMiddleware(maker, config.Rdb, purpose)
+}
+
+func requireRolesMiddleware(roles ...string) gin.HandlerFunc {
+	return middleware.RequireRoles(db.DB, config.Rdb, roles...)
 }
 
 func idempotencyMiddleware() gin.HandlerFunc {

@@ -1,0 +1,361 @@
+package staff
+
+import (
+	"context"
+	"orrbi/internal/models"
+	"orrbi/internal/shared/errorsx"
+	"orrbi/internal/shared/utils"
+	"strings"
+	"time"
+)
+
+const (
+	RoleAdmin       = "admin"
+	RoleManager     = "manager"
+	RoleCoordinator = "coordinator"
+	RoleCompany     = "company"
+
+	StatusUserEnabled     = "habilitado"
+	StatusCompanyApproved = "aprobada"
+	MemberRoleOwner       = "owner"
+
+	minPasswordLen = 6
+	maxPasswordLen = 72
+
+	cacheKeyStaffProfilePrefix = "staff_profile_"
+)
+
+type RegisterStaffInput struct {
+	Email      string  `json:"email" binding:"required,email,max=150"`
+	Password   string  `json:"password" binding:"required,min=6,max=72"`
+	Role       string  `json:"role" binding:"required"`
+	FirstName  string  `json:"first_name" binding:"required,min=2,max=100"`
+	LastName   string  `json:"last_name" binding:"required,min=2,max=100"`
+	PositionID uint64  `json:"position_id" binding:"required"`
+	CampusID   *uint64 `json:"campus_id,omitempty"`
+	Phone      string  `json:"phone" binding:"omitempty,max=20"`
+}
+
+type UpdateStaffProfileInput struct {
+	FirstName  *string `json:"first_name,omitempty" binding:"omitempty,min=2,max=100"`
+	LastName   *string `json:"last_name,omitempty" binding:"omitempty,min=2,max=100"`
+	PositionID *uint64 `json:"position_id,omitempty"`
+	CampusID   *uint64 `json:"campus_id,omitempty"`
+	Phone      *string `json:"phone,omitempty" binding:"omitempty,max=20"`
+}
+
+type UpdateUserStatusInput struct {
+	StatusName string `json:"status_name" binding:"required"`
+}
+
+type RegisterCompanyByStaffInput struct {
+	Email                string  `json:"email" binding:"required,email,max=150"`
+	Password             string  `json:"password" binding:"required,min=6,max=72"`
+	CommercialName       string  `json:"commercial_name" binding:"required,min=2,max=100"`
+	LegalName            string  `json:"legal_name" binding:"required,min=2,max=100"`
+	TaxID                *string `json:"tax_id,omitempty" binding:"omitempty,max=30"`
+	Description          string  `json:"description"`
+	Phone                string  `json:"phone" binding:"omitempty,max=20"`
+	CompanyEmail         string  `json:"company_email" binding:"omitempty,email,max=100"`
+	Website              string  `json:"website" binding:"omitempty,max=100"`
+	CountryID            *uint64 `json:"country_id,omitempty"`
+	StateID              *uint64 `json:"state_id,omitempty"`
+	CityID               *uint64 `json:"city_id,omitempty"`
+	Street               string  `json:"street" binding:"omitempty,max=255"`
+	ExternalNumber       string  `json:"external_number" binding:"omitempty,max=20"`
+	Sector               string  `json:"sector" binding:"omitempty,max=100"`
+	TypeOrganization     string  `json:"type_organization" binding:"omitempty,max=100"`
+	Mission              string  `json:"mission"`
+	Vision               string  `json:"vision"`
+	LinkedinURL          string  `json:"linkedin_url" binding:"omitempty,max=255"`
+	ResponsibleFirstName string  `json:"responsible_first_name" binding:"omitempty,max=100"`
+	ResponsibleLastName  string  `json:"responsible_last_name" binding:"omitempty,max=100"`
+	ResponsiblePhone     string  `json:"responsible_phone" binding:"omitempty,max=20"`
+	ResponsibleEmail     string  `json:"responsible_email" binding:"omitempty,email,max=100"`
+	ResponsiblePosition  string  `json:"responsible_position" binding:"omitempty,max=100"`
+	ResponsibleLinkedin  string  `json:"responsible_linkedin" binding:"omitempty,max=255"`
+	ApprovalComment      string  `json:"approval_comment,omitempty"`
+}
+
+type NamedItem struct {
+	ID   uint64 `json:"id"`
+	Name string `json:"name"`
+}
+
+type StaffDetailResponse struct {
+	ID          uint64     `json:"id" gorm:"column:id"`
+	AuthID      uint64     `json:"auth_id" gorm:"column:auth_id"`
+	Email       string     `json:"email" gorm:"column:email"`
+	FirstName   string     `json:"first_name" gorm:"column:first_name"`
+	LastName    string     `json:"last_name" gorm:"column:last_name"`
+	Phone       string     `json:"phone,omitempty" gorm:"column:phone"`
+	AvatarSlug  string     `json:"-" gorm:"column:avatar_slug"`
+	AvatarURL   string     `json:"avatar_url,omitempty" gorm:"-"`
+	RoleRaw     []byte     `json:"-" gorm:"column:role_raw"`
+	Role        *NamedItem `json:"role,omitempty" gorm:"-"`
+	StatusRaw   []byte     `json:"-" gorm:"column:status_raw"`
+	Status      *NamedItem `json:"status,omitempty" gorm:"-"`
+	PositionRaw []byte     `json:"-" gorm:"column:position_raw"`
+	Position    *NamedItem `json:"position,omitempty" gorm:"-"`
+	CampusRaw   []byte     `json:"-" gorm:"column:campus_raw"`
+	Campus      *NamedItem `json:"campus,omitempty" gorm:"-"`
+	CreatedAt   time.Time  `json:"created_at" gorm:"column:created_at"`
+	UpdatedAt   time.Time  `json:"updated_at" gorm:"column:updated_at"`
+}
+
+type RegisteredCompanyResponse struct {
+	CompanyID      uint64 `json:"company_id"`
+	AuthID         uint64 `json:"auth_id"`
+	Email          string `json:"email"`
+	CommercialName string `json:"commercial_name"`
+	LegalName      string `json:"legal_name"`
+	Status         string `json:"status"`
+}
+
+type Repository interface {
+	WithTransaction(fn func(repo Repository) error) error
+	GetAuthRoleByID(ctx context.Context, authID uint64) (string, error)
+	ExistsByEmail(ctx context.Context, email string) (bool, error)
+	GetRoleIDByName(ctx context.Context, name string) (uint64, error)
+	GetStatusUserIDByName(ctx context.Context, name string) (uint64, error)
+	GetStatusCompanyIDByName(ctx context.Context, name string) (uint64, error)
+	GetByAuthID(ctx context.Context, authID uint64) (*StaffDetailResponse, error)
+	ListStaff(ctx context.Context) ([]StaffDetailResponse, error)
+	CreateAuth(ctx context.Context, auth *models.Auth) error
+	CreateStaffProfile(ctx context.Context, profile *models.StaffProfile) error
+	UpdateStaffProfile(ctx context.Context, authID uint64, data map[string]any) error
+	UpdateUserStatus(ctx context.Context, targetAuthID uint64, statusUserID uint64) error
+	CreateFile(ctx context.Context, file *models.File) error
+	UpdateAvatarID(ctx context.Context, authID uint64, fileID uint64) error
+	CreateCompany(ctx context.Context, company *models.Company) error
+	CreateCompanyMember(ctx context.Context, member *models.CompanyMember) error
+	CreateCompanyApprovalLog(ctx context.Context, logEntry *models.CompanyApprovalLog) error
+}
+
+type Service interface {
+	RegisterStaff(ctx context.Context, actorAuthID uint64, input RegisterStaffInput) (*StaffDetailResponse, error)
+	ListStaff(ctx context.Context, actorAuthID uint64) ([]StaffDetailResponse, error)
+	GetByAuthID(ctx context.Context, authID uint64) (*StaffDetailResponse, error)
+	UpdateMyProfile(ctx context.Context, authID uint64, input UpdateStaffProfileInput) error
+	UploadAvatar(ctx context.Context, authID uint64, slug string, path string, mimeType string, size int64) error
+	UpdateUserStatus(ctx context.Context, actorAuthID uint64, targetAuthID uint64, statusName string) error
+	RegisterCompany(ctx context.Context, actorAuthID uint64, input RegisterCompanyByStaffInput) (*RegisteredCompanyResponse, error)
+}
+
+func IsStaffManagerRole(role string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(role))
+	return normalized == RoleAdmin || normalized == RoleManager
+}
+
+func IsAnyStaffRole(role string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(role))
+	return normalized == RoleAdmin || normalized == RoleManager || normalized == RoleCoordinator
+}
+
+func IsInternalAssignableRole(role string) bool {
+	return IsAnyStaffRole(role)
+}
+
+func NormalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+func NormalizeOptionalString(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*value)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
+}
+
+func ValidateEmailAndPassword(email string, password string) (string, error) {
+	normalized := NormalizeEmail(email)
+	if normalized == "" || !utils.EmailRegex.MatchString(normalized) {
+		return "", errorsx.BadRequest("Correo electrónico inválido")
+	}
+	if len(password) < minPasswordLen || len(password) > maxPasswordLen {
+		return "", errorsx.BadRequest("La contraseña debe tener entre 6 y 72 caracteres")
+	}
+	return normalized, nil
+}
+
+func NewStaffAuth(email string, passwordHash string, roleID uint64, statusUserID uint64) (*models.Auth, error) {
+	normalized := NormalizeEmail(email)
+	if normalized == "" || !utils.EmailRegex.MatchString(normalized) {
+		return nil, errorsx.BadRequest("Correo electrónico inválido")
+	}
+	if strings.TrimSpace(passwordHash) == "" {
+		return nil, errorsx.BadRequest("Contraseña inválida")
+	}
+	if roleID == 0 || statusUserID == 0 {
+		return nil, errorsx.BadRequest("Rol y estatus de usuario son obligatorios")
+	}
+
+	return &models.Auth{
+		RoleID:         roleID,
+		StatusUserID:   statusUserID,
+		Email:          normalized,
+		PasswordHash:   passwordHash,
+		FirstSession:   true,
+		FullProfile:    true,
+		EmailConfirmed: true,
+		Agreed:         true,
+	}, nil
+}
+
+func NewStaffProfile(authID uint64, input RegisterStaffInput) (*models.StaffProfile, error) {
+	if authID == 0 {
+		return nil, errorsx.BadRequest("ID de autenticación inválido")
+	}
+
+	firstName := strings.TrimSpace(input.FirstName)
+	if len(firstName) < 2 || len(firstName) > 100 {
+		return nil, errorsx.BadRequest("El nombre debe tener entre 2 y 100 caracteres")
+	}
+
+	lastName := strings.TrimSpace(input.LastName)
+	if len(lastName) < 2 || len(lastName) > 100 {
+		return nil, errorsx.BadRequest("El apellido debe tener entre 2 y 100 caracteres")
+	}
+
+	if input.PositionID == 0 {
+		return nil, errorsx.BadRequest("El puesto es obligatorio")
+	}
+
+	return &models.StaffProfile{
+		AuthID:     authID,
+		FirstName:  firstName,
+		LastName:   lastName,
+		PositionID: input.PositionID,
+		CampusID:   input.CampusID,
+		Phone:      strings.TrimSpace(input.Phone),
+	}, nil
+}
+
+func NewCompanyAuth(email string, passwordHash string, roleID uint64, statusUserID uint64) (*models.Auth, error) {
+	return NewStaffAuth(email, passwordHash, roleID, statusUserID)
+}
+
+func NewAdminCompany(companyOwnerAuthID uint64, reviewedByID uint64, statusCompanyID uint64, input RegisterCompanyByStaffInput) (*models.Company, error) {
+	if companyOwnerAuthID == 0 || reviewedByID == 0 || statusCompanyID == 0 {
+		return nil, errorsx.BadRequest("Datos de referencia de empresa inválidos")
+	}
+
+	commercialName := strings.TrimSpace(input.CommercialName)
+	if len(commercialName) < 2 || len(commercialName) > 100 {
+		return nil, errorsx.BadRequest("El nombre comercial debe tener entre 2 y 100 caracteres")
+	}
+
+	legalName := strings.TrimSpace(input.LegalName)
+	if len(legalName) < 2 || len(legalName) > 100 {
+		return nil, errorsx.BadRequest("La razón social debe tener entre 2 y 100 caracteres")
+	}
+
+	now := time.Now()
+	companyEmail := NormalizeEmail(input.CompanyEmail)
+	if companyEmail == "" {
+		companyEmail = NormalizeEmail(input.Email)
+	}
+
+	return &models.Company{
+		CreatedByID:          companyOwnerAuthID,
+		StatusCompanyID:      statusCompanyID,
+		ReviewedByID:         &reviewedByID,
+		ReviewedAt:           &now,
+		ReviewNotes:          strings.TrimSpace(input.ApprovalComment),
+		CommercialName:       commercialName,
+		LegalName:            legalName,
+		TaxID:                NormalizeOptionalString(input.TaxID),
+		Description:          strings.TrimSpace(input.Description),
+		Phone:                strings.TrimSpace(input.Phone),
+		Email:                companyEmail,
+		Website:              strings.TrimSpace(input.Website),
+		CountryID:            input.CountryID,
+		StateID:              input.StateID,
+		CityID:               input.CityID,
+		Street:               strings.TrimSpace(input.Street),
+		ExternalNumber:       strings.TrimSpace(input.ExternalNumber),
+		Sector:               strings.TrimSpace(input.Sector),
+		TypeOrganization:     strings.TrimSpace(input.TypeOrganization),
+		Mission:              strings.TrimSpace(input.Mission),
+		Vision:               strings.TrimSpace(input.Vision),
+		LinkedinURL:          strings.TrimSpace(input.LinkedinURL),
+		ResponsibleFirstName: strings.TrimSpace(input.ResponsibleFirstName),
+		ResponsibleLastName:  strings.TrimSpace(input.ResponsibleLastName),
+		ResponsiblePhone:     strings.TrimSpace(input.ResponsiblePhone),
+		ResponsibleEmail:     NormalizeEmail(input.ResponsibleEmail),
+		ResponsiblePosition:  strings.TrimSpace(input.ResponsiblePosition),
+		ResponsibleLinkedin:  strings.TrimSpace(input.ResponsibleLinkedin),
+	}, nil
+}
+
+func NewCompanyMember(companyID uint64, authID uint64, role string) (*models.CompanyMember, error) {
+	if companyID == 0 || authID == 0 {
+		return nil, errorsx.BadRequest("Empresa y usuario son obligatorios")
+	}
+
+	return &models.CompanyMember{
+		CompanyID: companyID,
+		AuthID:    authID,
+		Role:      strings.ToLower(strings.TrimSpace(role)),
+		Active:    true,
+	}, nil
+}
+
+func NewCompanyApprovalLog(companyID uint64, toStatusID uint64, reviewedByID uint64, comment string) (*models.CompanyApprovalLog, error) {
+	if companyID == 0 || toStatusID == 0 || reviewedByID == 0 {
+		return nil, errorsx.BadRequest("Datos de bitácora de aprobación inválidos")
+	}
+
+	return &models.CompanyApprovalLog{
+		CompanyID:    companyID,
+		ToStatusID:   toStatusID,
+		ReviewedByID: reviewedByID,
+		Comment:      strings.TrimSpace(comment),
+	}, nil
+}
+
+func NewFile(authorID uint64, slug string, path string, mimeType string, size int64) (*models.File, error) {
+	if authorID == 0 {
+		return nil, errorsx.BadRequest("ID de autenticación inválido")
+	}
+	trimmedSlug := strings.TrimSpace(slug)
+	trimmedPath := strings.TrimSpace(path)
+	trimmedMime := strings.TrimSpace(mimeType)
+	if trimmedSlug == "" || trimmedPath == "" || trimmedMime == "" || size <= 0 {
+		return nil, errorsx.BadRequest("Datos de archivo inválidos")
+	}
+
+	return &models.File{
+		AuthorID: authorID,
+		Slug:     trimmedSlug,
+		Path:     trimmedPath,
+		MimeType: trimmedMime,
+		Size:     size,
+	}, nil
+}
+
+func BuildStaffUpdateData(input UpdateStaffProfileInput) map[string]any {
+	data := make(map[string]any)
+
+	if input.FirstName != nil && strings.TrimSpace(*input.FirstName) != "" {
+		data["first_name"] = strings.TrimSpace(*input.FirstName)
+	}
+	if input.LastName != nil && strings.TrimSpace(*input.LastName) != "" {
+		data["last_name"] = strings.TrimSpace(*input.LastName)
+	}
+	if input.PositionID != nil && *input.PositionID != 0 {
+		data["position_id"] = *input.PositionID
+	}
+	if input.CampusID != nil {
+		data["campus_id"] = *input.CampusID
+	}
+	if input.Phone != nil {
+		data["phone"] = strings.TrimSpace(*input.Phone)
+	}
+
+	return data
+}
