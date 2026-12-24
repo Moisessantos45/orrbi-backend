@@ -155,6 +155,7 @@ func main() {
 		routes.CandidateRoutes(api)
 		routes.CompanyRoutes(api)
 		routes.JobOfferRoutes(api)
+		routes.PostulationRoutes(api)
 		routes.StaffRoutes(api)
 		routes.StorageRoutes(api)
 	}

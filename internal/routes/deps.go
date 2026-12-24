@@ -8,6 +8,7 @@ import (
 	"orrbi/features/catalog"
 	"orrbi/features/company"
 	joboffer "orrbi/features/job_offer"
+	"orrbi/features/postulation"
 	"orrbi/features/staff"
 	"orrbi/features/storage"
 	"orrbi/internal/shared/embeddings"
@@ -23,9 +24,10 @@ var (
 	authUc      auth.Service
 	candidateUc candidate.Service
 	catalogUc   catalog.Service
-	companyUc   company.Service
-	jobOfferUc  joboffer.Service
-	staffUc     staff.Service
+	companyUc     company.Service
+	jobOfferUc    joboffer.Service
+	postulationUc postulation.Service
+	staffUc       staff.Service
 	storageUc   storage.Service
 )
 
@@ -52,6 +54,9 @@ func Init() {
 
 	joRp := joboffer.NewPostgresRepository(db.DB)
 	jobOfferUc = joboffer.NewUseCase(joRp, embeddings.DefaultQueue)
+
+	pRp := postulation.NewPostgresRepository(db.DB)
+	postulationUc = postulation.NewUseCase(pRp)
 
 	staffRp := staff.NewPostgresRepository(db.DB)
 	staffUc = staff.NewUseCase(staffRp, rd)

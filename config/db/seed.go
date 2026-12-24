@@ -67,6 +67,7 @@ func SeedDatabase() error {
 		"entrevista",
 		"aceptada",
 		"rechazada",
+		"retirada",
 	}
 	for _, name := range postulationStatuses {
 		if err := DB.FirstOrCreate(&models.StatusPostulation{}, models.StatusPostulation{Name: name}).Error; err != nil {
