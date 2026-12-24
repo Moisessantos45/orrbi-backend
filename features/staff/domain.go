@@ -95,15 +95,15 @@ type StaffDetailResponse struct {
 	LastName    string     `json:"last_name" gorm:"column:last_name"`
 	Phone       string     `json:"phone,omitempty" gorm:"column:phone"`
 	AvatarSlug  string     `json:"-" gorm:"column:avatar_slug"`
-	AvatarURL   string     `json:"avatar_url"`
+	AvatarURL   string     `json:"avatar_url" gorm:"-"`
 	RoleRaw     []byte     `json:"-" gorm:"column:role_raw"`
-	Role        *NamedItem `json:"role"`
+	Role        *NamedItem `json:"role" gorm:"-"`
 	StatusRaw   []byte     `json:"-" gorm:"column:status_raw"`
-	Status      *NamedItem `json:"status"`
+	Status      *NamedItem `json:"status" gorm:"-"`
 	PositionRaw []byte     `json:"-" gorm:"column:position_raw"`
-	Position    *NamedItem `json:"position"`
+	Position    *NamedItem `json:"position" gorm:"-"`
 	CampusRaw   []byte     `json:"-" gorm:"column:campus_raw"`
-	Campus      *NamedItem `json:"campus"`
+	Campus      *NamedItem `json:"campus" gorm:"-"`
 	CreatedAt   time.Time  `json:"created_at" gorm:"column:created_at"`
 	UpdatedAt   time.Time  `json:"updated_at" gorm:"column:updated_at"`
 }
