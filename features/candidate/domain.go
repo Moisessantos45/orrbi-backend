@@ -85,42 +85,42 @@ type UpdateProfileInput struct {
 }
 
 type AcademicDetail struct {
-	ID             uint64  `json:"id" gorm:"column:id"`
-	CampusID       uint64  `json:"campus_id" gorm:"column:campus_id"`
-	CampusName     string  `json:"campus_name" gorm:"column:campus_name"`
-	FacultyID      uint64  `json:"faculty_id" gorm:"column:faculty_id"`
-	FacultyName    string  `json:"faculty_name" gorm:"column:faculty_name"`
-	CareerID       uint64  `json:"career_id" gorm:"column:career_id"`
-	CareerName     string  `json:"career_name" gorm:"column:career_name"`
-	KeyUnique      string  `json:"key_unique" gorm:"column:key_unique"`
-	Semester       *uint8  `json:"semester,omitempty" gorm:"column:semester"`
-	GraduationYear *uint16 `json:"graduation_year,omitempty" gorm:"column:graduation_year"`
+	ID             uint64  `json:"id"`
+	CampusID       uint64  `json:"campus_id"`
+	CampusName     string  `json:"campus_name"`
+	FacultyID      uint64  `json:"faculty_id"`
+	FacultyName    string  `json:"faculty_name"`
+	CareerID       uint64  `json:"career_id"`
+	CareerName     string  `json:"career_name"`
+	KeyUnique      string  `json:"key_unique"`
+	Semester       *uint8  `json:"semester,omitempty"`
+	GraduationYear *uint16 `json:"graduation_year,omitempty"`
 }
 
 type CandidateSkillDetail struct {
-	ID        uint64 `json:"id" gorm:"column:id"`
-	SkillID   uint64 `json:"skill_id" gorm:"column:skill_id"`
-	SkillName string `json:"skill_name" gorm:"column:skill_name"`
-	Category  string `json:"category" gorm:"column:category"`
-	Level     uint8  `json:"level" gorm:"column:level"`
+	ID        uint64 `json:"id"`
+	SkillID   uint64 `json:"skill_id"`
+	SkillName string `json:"skill_name"`
+	Category  string `json:"category"`
+	Level     uint8  `json:"level"`
 }
 
 type CandidateLanguageDetail struct {
-	ID           uint64 `json:"id" gorm:"column:id"`
-	LanguageID   uint64 `json:"language_id" gorm:"column:language_id"`
-	LanguageName string `json:"language_name" gorm:"column:language_name"`
-	Level        string `json:"level" gorm:"column:level"`
-	LevelRank    uint8  `json:"level_rank" gorm:"column:level_rank"`
+	ID           uint64 `json:"id"`
+	LanguageID   uint64 `json:"language_id"`
+	LanguageName string `json:"language_name"`
+	Level        string `json:"level"`
+	LevelRank    uint8  `json:"level_rank"`
 }
 
 type TrajectoryDetail struct {
-	ID          uint64     `json:"id" gorm:"column:id"`
-	Title       string     `json:"title" gorm:"column:title"`
-	CompanyName string     `json:"company_name" gorm:"column:company_name"`
-	Position    string     `json:"position" gorm:"column:position"`
-	Description string     `json:"description" gorm:"column:description"`
-	StartDate   time.Time  `json:"start_date" gorm:"column:start_date"`
-	EndDate     *time.Time `json:"end_date,omitempty" gorm:"column:end_date"`
+	ID          uint64     `json:"id"`
+	Title       string     `json:"title"`
+	CompanyName string     `json:"company_name"`
+	Position    string     `json:"position"`
+	Description string     `json:"description"`
+	StartDate   time.Time  `json:"start_date"`
+	EndDate     *time.Time `json:"end_date,omitempty"`
 }
 
 type AddSkillInput struct {
@@ -160,37 +160,37 @@ type UpdateTrajectoryInput struct {
 }
 
 type CandidateProfileDetail struct {
-	ID                  uint64                    `json:"id" gorm:"column:id"`
-	AuthID              uint64                    `json:"auth_id" gorm:"column:auth_id"`
-	Email               string                    `json:"email" gorm:"column:email"`
-	CandidateType       string                    `json:"candidate_type" gorm:"column:candidate_type"`
-	FirstName           string                    `json:"first_name" gorm:"column:first_name"`
-	LastName            string                    `json:"last_name" gorm:"column:last_name"`
-	CountryID           *uint64                   `json:"country_id,omitempty" gorm:"column:country_id"`
-	CountryName         string                    `json:"country_name,omitempty" gorm:"column:country_name"`
-	StateID             *uint64                   `json:"state_id,omitempty" gorm:"column:state_id"`
-	StateName           string                    `json:"state_name,omitempty" gorm:"column:state_name"`
-	CityID              *uint64                   `json:"city_id,omitempty" gorm:"column:city_id"`
-	CityName            string                    `json:"city_name,omitempty" gorm:"column:city_name"`
-	Curp                *string                   `json:"curp,omitempty" gorm:"column:curp"`
-	ImmigrationNumber   *string                   `json:"immigration_number,omitempty" gorm:"column:immigration_number"`
-	Phone               string                    `json:"phone,omitempty" gorm:"column:phone"`
-	CellPhone           string                    `json:"cell_phone,omitempty" gorm:"column:cell_phone"`
-	Sex                 string                    `json:"sex,omitempty" gorm:"column:sex"`
-	BirthDate           *time.Time                `json:"birth_date,omitempty" gorm:"column:birth_date"`
-	Street              string                    `json:"street,omitempty" gorm:"column:street"`
-	ExternalNumber      string                    `json:"external_number,omitempty" gorm:"column:external_number"`
-	InternalNumber      string                    `json:"internal_number,omitempty" gorm:"column:internal_number"`
-	Description         string                    `json:"description,omitempty" gorm:"column:description"`
-	LinkedinURL         string                    `json:"linkedin_url,omitempty" gorm:"column:linkedin_url"`
-	AvatarSlug          string                    `json:"-" gorm:"column:avatar_slug"`
-	AvatarURL           string                    `json:"avatar_url,omitempty" gorm:"-"`
-	CurriculumVitaeSlug string                    `json:"-" gorm:"column:cv_slug"`
-	CurriculumVitaeURL  string                    `json:"curriculum_vitae_url,omitempty" gorm:"-"`
-	PreferredModalityID *uint64         `json:"preferred_modality_id,omitempty" gorm:"column:preferred_modality_id"`
-	PreferredJobTypeID  *uint64         `json:"preferred_job_type_id,omitempty" gorm:"column:preferred_job_type_id"`
-	ExpectedSalary      *float64        `json:"expected_salary,omitempty" gorm:"column:expected_salary"`
-	AcademicRaw         []byte          `json:"-" gorm:"column:academic_raw"`
+	ID                  uint64          `json:"id"`
+	AuthID              uint64          `json:"auth_id"`
+	Email               string          `json:"email"`
+	CandidateType       string          `json:"candidate_type"`
+	FirstName           string          `json:"first_name"`
+	LastName            string          `json:"last_name"`
+	CountryID           *uint64         `json:"country_id,omitempty"`
+	CountryName         string          `json:"country_name,omitempty"`
+	StateID             *uint64         `json:"state_id,omitempty"`
+	StateName           string          `json:"state_name,omitempty"`
+	CityID              *uint64         `json:"city_id,omitempty"`
+	CityName            string          `json:"city_name,omitempty"`
+	Curp                *string         `json:"curp,omitempty"`
+	ImmigrationNumber   *string         `json:"immigration_number,omitempty"`
+	Phone               string          `json:"phone,omitempty"`
+	CellPhone           string          `json:"cell_phone,omitempty"`
+	Sex                 string          `json:"sex,omitempty"`
+	BirthDate           *time.Time      `json:"birth_date,omitempty"`
+	Street              string          `json:"street,omitempty"`
+	ExternalNumber      string          `json:"external_number,omitempty"`
+	InternalNumber      string          `json:"internal_number,omitempty"`
+	Description         string          `json:"description,omitempty"`
+	LinkedinURL         string          `json:"linkedin_url,omitempty"`
+	AvatarSlug          string          `json:"-"`
+	AvatarURL           string          `json:"avatar_url,omitempty" gorm:"-"`
+	CurriculumVitaeSlug string          `json:"-" gorm:"column:cv_slug"`
+	CurriculumVitaeURL  string          `json:"curriculum_vitae_url,omitempty" gorm:"-"`
+	PreferredModalityID *uint64         `json:"preferred_modality_id,omitempty"`
+	PreferredJobTypeID  *uint64         `json:"preferred_job_type_id,omitempty"`
+	ExpectedSalary      *float64        `json:"expected_salary,omitempty"`
+	AcademicRaw         []byte          `json:"-"`
 	AcademicProfile     *AcademicDetail `json:"academic_profile,omitempty" gorm:"-"`
 }
 

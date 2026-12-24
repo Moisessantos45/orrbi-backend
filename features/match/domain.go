@@ -39,32 +39,32 @@ type FeedFilter struct {
 }
 
 type FeedJobOfferItem struct {
-	ID              uint64    `json:"id" gorm:"column:id"`
-	CompanyID       uint64    `json:"company_id" gorm:"column:company_id"`
-	CompanyName     string    `json:"company_name" gorm:"column:company_name"`
-	CompanyLogoSlug string    `json:"-" gorm:"column:company_logo_slug"`
+	ID              uint64    `json:"id"`
+	CompanyID       uint64    `json:"company_id"`
+	CompanyName     string    `json:"company_name"`
+	CompanyLogoSlug string    `json:"-"`
 	CompanyLogoURL  string    `json:"company_logo_url,omitempty" gorm:"-"`
-	ModalityID      uint64    `json:"modality_id" gorm:"column:modality_id"`
-	ModalityName    string    `json:"modality_name" gorm:"column:modality_name"`
-	JobTypeID       uint64    `json:"job_type_id" gorm:"column:job_type_id"`
-	JobTypeName     string    `json:"job_type_name" gorm:"column:job_type_name"`
-	Title           string    `json:"title" gorm:"column:title"`
-	Description     string    `json:"description" gorm:"column:description"`
-	SalaryMin       *float64  `json:"salary_min,omitempty" gorm:"column:salary_min"`
-	SalaryMax       *float64  `json:"salary_max,omitempty" gorm:"column:salary_max"`
-	SalaryCurrency  string    `json:"salary_currency" gorm:"column:salary_currency"`
-	SalaryPeriod    string    `json:"salary_period" gorm:"column:salary_period"`
-	ShowSalary      bool      `json:"show_salary" gorm:"column:show_salary"`
-	Vacancies       uint      `json:"vacancies" gorm:"column:vacancies"`
-	Latitude        *float64  `json:"latitude,omitempty" gorm:"column:latitude"`
-	Longitude       *float64  `json:"longitude,omitempty" gorm:"column:longitude"`
-	PublicationDate time.Time `json:"publication_date" gorm:"column:publication_date"`
-	ExpirationDate  time.Time `json:"expiration_date" gorm:"column:expiration_date"`
-	VectorScore     float64   `json:"vector_score" gorm:"column:vector_score"`
-	SkillsScore     float64   `json:"skills_score" gorm:"column:skills_score"`
-	LanguageScore   float64   `json:"language_score" gorm:"column:language_score"`
-	PreferenceScore float64   `json:"preference_score" gorm:"column:preference_score"`
-	MatchScore      float64   `json:"match_score" gorm:"column:match_score"`
+	ModalityID      uint64    `json:"modality_id"`
+	ModalityName    string    `json:"modality_name"`
+	JobTypeID       uint64    `json:"job_type_id"`
+	JobTypeName     string    `json:"job_type_name"`
+	Title           string    `json:"title"`
+	Description     string    `json:"description"`
+	SalaryMin       *float64  `json:"salary_min,omitempty"`
+	SalaryMax       *float64  `json:"salary_max,omitempty"`
+	SalaryCurrency  string    `json:"salary_currency"`
+	SalaryPeriod    string    `json:"salary_period"`
+	ShowSalary      bool      `json:"show_salary"`
+	Vacancies       uint      `json:"vacancies"`
+	Latitude        *float64  `json:"latitude,omitempty"`
+	Longitude       *float64  `json:"longitude,omitempty"`
+	PublicationDate time.Time `json:"publication_date"`
+	ExpirationDate  time.Time `json:"expiration_date"`
+	VectorScore     float64   `json:"vector_score"`
+	SkillsScore     float64   `json:"skills_score"`
+	LanguageScore   float64   `json:"language_score"`
+	PreferenceScore float64   `json:"preference_score"`
+	MatchScore      float64   `json:"match_score"`
 }
 
 type PaginatedFeed struct {
@@ -73,21 +73,21 @@ type PaginatedFeed struct {
 }
 
 type SavedJobOfferItem struct {
-	ID              uint64    `json:"id" gorm:"column:id"`
-	CompanyID       uint64    `json:"company_id" gorm:"column:company_id"`
-	CompanyName     string    `json:"company_name" gorm:"column:company_name"`
-	CompanyLogoSlug string    `json:"-" gorm:"column:company_logo_slug"`
+	ID              uint64    `json:"id"`
+	CompanyID       uint64    `json:"company_id"`
+	CompanyName     string    `json:"company_name"`
+	CompanyLogoSlug string    `json:"-"`
 	CompanyLogoURL  string    `json:"company_logo_url,omitempty" gorm:"-"`
-	ModalityName    string    `json:"modality_name" gorm:"column:modality_name"`
-	JobTypeName     string    `json:"job_type_name" gorm:"column:job_type_name"`
-	Title           string    `json:"title" gorm:"column:title"`
-	SalaryMin       *float64  `json:"salary_min,omitempty" gorm:"column:salary_min"`
-	SalaryMax       *float64  `json:"salary_max,omitempty" gorm:"column:salary_max"`
-	SalaryCurrency  string    `json:"salary_currency" gorm:"column:salary_currency"`
-	SalaryPeriod    string    `json:"salary_period" gorm:"column:salary_period"`
-	ShowSalary      bool      `json:"show_salary" gorm:"column:show_salary"`
-	ExpirationDate  time.Time `json:"expiration_date" gorm:"column:expiration_date"`
-	SavedAt         time.Time `json:"saved_at" gorm:"column:saved_at"`
+	ModalityName    string    `json:"modality_name"`
+	JobTypeName     string    `json:"job_type_name"`
+	Title           string    `json:"title"`
+	SalaryMin       *float64  `json:"salary_min,omitempty"`
+	SalaryMax       *float64  `json:"salary_max,omitempty"`
+	SalaryCurrency  string    `json:"salary_currency"`
+	SalaryPeriod    string    `json:"salary_period"`
+	ShowSalary      bool      `json:"show_salary"`
+	ExpirationDate  time.Time `json:"expiration_date"`
+	SavedAt         time.Time `json:"saved_at"`
 }
 
 type PaginatedSavedOffers struct {

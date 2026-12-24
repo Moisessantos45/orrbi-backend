@@ -125,7 +125,7 @@ func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause st
 		Joins("LEFT JOIN candidate_matches ON candidate_matches.auth_id = candidate_profiles.auth_id").
 		Where("candidate_profiles.deleted_at IS NULL").
 		Where(whereClause, args...).
-		Scan(&detail).Error
+		Find(&detail).Error
 
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
@@ -164,7 +164,7 @@ func (r *PostgresRepository) GetSkillsByAuthID(ctx context.Context, authID uint6
 		Joins("JOIN skills ON skills.id = user_skills.skill_id").
 		Where("user_skills.auth_id = ?", authID).
 		Order("user_skills.level DESC, skills.name ASC").
-		Scan(&skills).Error
+		Find(&skills).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
@@ -185,7 +185,7 @@ func (r *PostgresRepository) GetLanguagesByAuthID(ctx context.Context, authID ui
 		Joins("JOIN languages ON languages.id = user_languages.language_id").
 		Where("user_languages.auth_id = ?", authID).
 		Order("user_languages.level_rank DESC, languages.name ASC").
-		Scan(&languages).Error
+		Find(&languages).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
@@ -199,7 +199,7 @@ func (r *PostgresRepository) GetTrajectoriesByAuthID(ctx context.Context, authID
 		Select("id, title, company_name, position, description, start_date, end_date").
 		Where("auth_id = ? AND deleted_at IS NULL", authID).
 		Order("start_date DESC").
-		Scan(&trajectories).Error
+		Find(&trajectories).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
 	}

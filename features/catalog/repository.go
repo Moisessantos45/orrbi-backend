@@ -26,7 +26,7 @@ func (r *PostgresRepository) ListSimple(ctx context.Context, table string, inclu
 	if !includeInactive {
 		query = query.Where("active = ?", true)
 	}
-	if err := query.Order("name ASC").Scan(&items).Error; err != nil {
+	if err := query.Order("name ASC").Find(&items).Error; err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
 	return items, nil
@@ -43,7 +43,7 @@ func (r *PostgresRepository) ListStates(ctx context.Context, countryID uint64, i
 	if !includeInactive {
 		query = query.Where("active = ?", true)
 	}
-	if err := query.Order("name ASC").Scan(&items).Error; err != nil {
+	if err := query.Order("name ASC").Find(&items).Error; err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
 	return items, nil
@@ -60,7 +60,7 @@ func (r *PostgresRepository) ListCities(ctx context.Context, stateID uint64, inc
 	if !includeInactive {
 		query = query.Where("active = ?", true)
 	}
-	if err := query.Order("name ASC").Scan(&items).Error; err != nil {
+	if err := query.Order("name ASC").Find(&items).Error; err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
 	return items, nil
@@ -77,7 +77,7 @@ func (r *PostgresRepository) ListCareers(ctx context.Context, facultyID uint64, 
 	if !includeInactive {
 		query = query.Where("active = ?", true)
 	}
-	if err := query.Order("name ASC").Scan(&items).Error; err != nil {
+	if err := query.Order("name ASC").Find(&items).Error; err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
 	return items, nil
@@ -99,7 +99,7 @@ func (r *PostgresRepository) ListSkills(ctx context.Context, category string, se
 		query = query.Where("name ILIKE ?", "%"+q+"%")
 	}
 
-	if err := query.Order("name ASC").Scan(&items).Error; err != nil {
+	if err := query.Order("name ASC").Find(&items).Error; err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
 	return items, nil

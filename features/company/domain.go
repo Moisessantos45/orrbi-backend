@@ -81,53 +81,53 @@ type CompanyStatusItem struct {
 }
 
 type CompanyDetailResponse struct {
-	ID                   uint64             `json:"id" gorm:"column:id"`
-	CreatedByID          uint64             `json:"created_by_id" gorm:"column:created_by_id"`
-	MemberRole           string             `json:"member_role,omitempty" gorm:"column:member_role"`
-	StatusRaw            []byte             `json:"-" gorm:"column:status_raw"`
+	ID                   uint64             `json:"id"`
+	CreatedByID          uint64             `json:"created_by_id"`
+	MemberRole           string             `json:"member_role,omitempty"`
+	StatusRaw            []byte             `json:"-"`
 	Status               *CompanyStatusItem `json:"status,omitempty" gorm:"-"`
-	ReviewedAt           *time.Time         `json:"reviewed_at,omitempty" gorm:"column:reviewed_at"`
-	ReviewNotes          string             `json:"review_notes,omitempty" gorm:"column:review_notes"`
-	CommercialName       string             `json:"commercial_name" gorm:"column:commercial_name"`
-	LegalName            string             `json:"legal_name" gorm:"column:legal_name"`
-	TaxID                *string            `json:"tax_id,omitempty" gorm:"column:tax_id"`
-	Description          string             `json:"description,omitempty" gorm:"column:description"`
-	Phone                string             `json:"phone,omitempty" gorm:"column:phone"`
-	Email                string             `json:"email,omitempty" gorm:"column:email"`
-	Website              string             `json:"website,omitempty" gorm:"column:website"`
-	LogoSlug             string             `json:"-" gorm:"column:logo_slug"`
+	ReviewedAt           *time.Time         `json:"reviewed_at,omitempty"`
+	ReviewNotes          string             `json:"review_notes,omitempty"`
+	CommercialName       string             `json:"commercial_name"`
+	LegalName            string             `json:"legal_name"`
+	TaxID                *string            `json:"tax_id,omitempty"`
+	Description          string             `json:"description,omitempty"`
+	Phone                string             `json:"phone,omitempty"`
+	Email                string             `json:"email,omitempty"`
+	Website              string             `json:"website,omitempty"`
+	LogoSlug             string             `json:"-"`
 	LogoURL              string             `json:"logo_url,omitempty" gorm:"-"`
-	CountryID            *uint64            `json:"country_id,omitempty" gorm:"column:country_id"`
-	CountryName          string             `json:"country_name,omitempty" gorm:"column:country_name"`
-	StateID              *uint64            `json:"state_id,omitempty" gorm:"column:state_id"`
-	StateName            string             `json:"state_name,omitempty" gorm:"column:state_name"`
-	CityID               *uint64            `json:"city_id,omitempty" gorm:"column:city_id"`
-	CityName             string             `json:"city_name,omitempty" gorm:"column:city_name"`
-	Street               string             `json:"street,omitempty" gorm:"column:street"`
-	ExternalNumber       string             `json:"external_number,omitempty" gorm:"column:external_number"`
-	Sector               string             `json:"sector,omitempty" gorm:"column:sector"`
-	TypeOrganization     string             `json:"type_organization,omitempty" gorm:"column:type_organization"`
-	Mission              string             `json:"mission,omitempty" gorm:"column:mission"`
-	Vision               string             `json:"vision,omitempty" gorm:"column:vision"`
-	LinkedinURL          string             `json:"linkedin_url,omitempty" gorm:"column:linkedin_url"`
-	ResponsibleFirstName string             `json:"responsible_first_name,omitempty" gorm:"column:responsible_first_name"`
-	ResponsibleLastName  string             `json:"responsible_last_name,omitempty" gorm:"column:responsible_last_name"`
-	ResponsiblePhone     string             `json:"responsible_phone,omitempty" gorm:"column:responsible_phone"`
-	ResponsibleEmail     string             `json:"responsible_email,omitempty" gorm:"column:responsible_email"`
-	ResponsiblePosition  string             `json:"responsible_position,omitempty" gorm:"column:responsible_position"`
-	ResponsibleLinkedin  string             `json:"responsible_linkedin,omitempty" gorm:"column:responsible_linkedin"`
-	CreatedAt            time.Time          `json:"created_at" gorm:"column:created_at"`
-	UpdatedAt            time.Time          `json:"updated_at" gorm:"column:updated_at"`
+	CountryID            *uint64            `json:"country_id,omitempty"`
+	CountryName          string             `json:"country_name,omitempty"`
+	StateID              *uint64            `json:"state_id,omitempty"`
+	StateName            string             `json:"state_name,omitempty"`
+	CityID               *uint64            `json:"city_id,omitempty"`
+	CityName             string             `json:"city_name,omitempty"`
+	Street               string             `json:"street,omitempty"`
+	ExternalNumber       string             `json:"external_number,omitempty"`
+	Sector               string             `json:"sector,omitempty"`
+	TypeOrganization     string             `json:"type_organization,omitempty"`
+	Mission              string             `json:"mission,omitempty"`
+	Vision               string             `json:"vision,omitempty"`
+	LinkedinURL          string             `json:"linkedin_url,omitempty"`
+	ResponsibleFirstName string             `json:"responsible_first_name,omitempty"`
+	ResponsibleLastName  string             `json:"responsible_last_name,omitempty"`
+	ResponsiblePhone     string             `json:"responsible_phone,omitempty"`
+	ResponsibleEmail     string             `json:"responsible_email,omitempty"`
+	ResponsiblePosition  string             `json:"responsible_position,omitempty"`
+	ResponsibleLinkedin  string             `json:"responsible_linkedin,omitempty"`
+	CreatedAt            time.Time          `json:"created_at"`
+	UpdatedAt            time.Time          `json:"updated_at"`
 }
 
 type CompanyMemberDetail struct {
-	ID        uint64    `json:"id" gorm:"column:id"`
-	CompanyID uint64    `json:"company_id" gorm:"column:company_id"`
-	AuthID    uint64    `json:"auth_id" gorm:"column:auth_id"`
-	Email     string    `json:"email" gorm:"column:email"`
-	Role      string    `json:"role" gorm:"column:role"`
-	Active    bool      `json:"active" gorm:"column:active"`
-	CreatedAt time.Time `json:"created_at" gorm:"column:created_at"`
+	ID        uint64    `json:"id"`
+	CompanyID uint64    `json:"company_id"`
+	AuthID    uint64    `json:"auth_id"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	Active    bool      `json:"active"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type AddRecruiterInput struct {
@@ -144,14 +144,14 @@ type ResubmitCompanyInput struct {
 }
 
 type ApprovalLogItem struct {
-	ID              uint64    `json:"id" gorm:"column:id"`
-	CompanyID       uint64    `json:"company_id" gorm:"column:company_id"`
-	FromStatusName  string    `json:"from_status_name,omitempty" gorm:"column:from_status_name"`
-	ToStatusName    string    `json:"to_status_name" gorm:"column:to_status_name"`
-	ReviewedByEmail string    `json:"reviewed_by_email" gorm:"column:reviewed_by_email"`
-	ReviewedByName  string    `json:"reviewed_by_name,omitempty" gorm:"column:reviewed_by_name"`
-	Comment         string    `json:"comment,omitempty" gorm:"column:comment"`
-	CreatedAt       time.Time `json:"created_at" gorm:"column:created_at"`
+	ID              uint64    `json:"id"`
+	CompanyID       uint64    `json:"company_id"`
+	FromStatusName  string    `json:"from_status_name,omitempty"`
+	ToStatusName    string    `json:"to_status_name"`
+	ReviewedByEmail string    `json:"reviewed_by_email"`
+	ReviewedByName  string    `json:"reviewed_by_name,omitempty"`
+	Comment         string    `json:"comment,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 type PaginatedApprovalLogs struct {

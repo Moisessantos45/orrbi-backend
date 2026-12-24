@@ -88,24 +88,24 @@ type NamedItem struct {
 }
 
 type StaffDetailResponse struct {
-	ID          uint64     `json:"id" gorm:"column:id"`
-	AuthID      uint64     `json:"auth_id" gorm:"column:auth_id"`
-	Email       string     `json:"email" gorm:"column:email"`
-	FirstName   string     `json:"first_name" gorm:"column:first_name"`
-	LastName    string     `json:"last_name" gorm:"column:last_name"`
-	Phone       string     `json:"phone,omitempty" gorm:"column:phone"`
-	AvatarSlug  string     `json:"-" gorm:"column:avatar_slug"`
+	ID          uint64     `json:"id"`
+	AuthID      uint64     `json:"auth_id"`
+	Email       string     `json:"email"`
+	FirstName   string     `json:"first_name"`
+	LastName    string     `json:"last_name"`
+	Phone       string     `json:"phone,omitempty"`
+	AvatarSlug  string     `json:"-"`
 	AvatarURL   string     `json:"avatar_url" gorm:"-"`
-	RoleRaw     []byte     `json:"-" gorm:"column:role_raw"`
+	RoleRaw     []byte     `json:"-"`
 	Role        *NamedItem `json:"role" gorm:"-"`
-	StatusRaw   []byte     `json:"-" gorm:"column:status_raw"`
+	StatusRaw   []byte     `json:"-"`
 	Status      *NamedItem `json:"status" gorm:"-"`
-	PositionRaw []byte     `json:"-" gorm:"column:position_raw"`
+	PositionRaw []byte     `json:"-"`
 	Position    *NamedItem `json:"position" gorm:"-"`
-	CampusRaw   []byte     `json:"-" gorm:"column:campus_raw"`
+	CampusRaw   []byte     `json:"-"`
 	Campus      *NamedItem `json:"campus" gorm:"-"`
-	CreatedAt   time.Time  `json:"created_at" gorm:"column:created_at"`
-	UpdatedAt   time.Time  `json:"updated_at" gorm:"column:updated_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 type RegisteredCompanyResponse struct {
@@ -118,18 +118,18 @@ type RegisteredCompanyResponse struct {
 }
 
 type CompanyListItem struct {
-	ID             uint64     `json:"id" gorm:"column:id"`
-	CommercialName string     `json:"commercial_name" gorm:"column:commercial_name"`
-	LegalName      string     `json:"legal_name" gorm:"column:legal_name"`
-	TaxID          *string    `json:"tax_id,omitempty" gorm:"column:tax_id"`
-	Email          string     `json:"email,omitempty" gorm:"column:email"`
-	Sector         string     `json:"sector,omitempty" gorm:"column:sector"`
-	StatusID       uint64     `json:"status_id" gorm:"column:status_id"`
-	StatusName     string     `json:"status_name" gorm:"column:status_name"`
-	LogoSlug       string     `json:"-" gorm:"column:logo_slug"`
+	ID             uint64     `json:"id"`
+	CommercialName string     `json:"commercial_name"`
+	LegalName      string     `json:"legal_name"`
+	TaxID          *string    `json:"tax_id,omitempty"`
+	Email          string     `json:"email,omitempty"`
+	Sector         string     `json:"sector,omitempty"`
+	StatusID       uint64     `json:"status_id"`
+	StatusName     string     `json:"status_name"`
+	LogoSlug       string     `json:"-"`
 	LogoURL        string     `json:"logo_url,omitempty" gorm:"-"`
-	ReviewedAt     *time.Time `json:"reviewed_at,omitempty" gorm:"column:reviewed_at"`
-	CreatedAt      time.Time  `json:"created_at" gorm:"column:created_at"`
+	ReviewedAt     *time.Time `json:"reviewed_at,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
 }
 
 type PaginatedCompanies struct {
@@ -143,14 +143,14 @@ type ReviewCompanyInput struct {
 }
 
 type CompanyApprovalLogItem struct {
-	ID              uint64    `json:"id" gorm:"column:id"`
-	CompanyID       uint64    `json:"company_id" gorm:"column:company_id"`
-	FromStatusName  string    `json:"from_status_name,omitempty" gorm:"column:from_status_name"`
-	ToStatusName    string    `json:"to_status_name" gorm:"column:to_status_name"`
-	ReviewedByEmail string    `json:"reviewed_by_email" gorm:"column:reviewed_by_email"`
-	ReviewedByName  string    `json:"reviewed_by_name,omitempty" gorm:"column:reviewed_by_name"`
-	Comment         string    `json:"comment,omitempty" gorm:"column:comment"`
-	CreatedAt       time.Time `json:"created_at" gorm:"column:created_at"`
+	ID              uint64    `json:"id"`
+	CompanyID       uint64    `json:"company_id"`
+	FromStatusName  string    `json:"from_status_name,omitempty"`
+	ToStatusName    string    `json:"to_status_name"`
+	ReviewedByEmail string    `json:"reviewed_by_email"`
+	ReviewedByName  string    `json:"reviewed_by_name,omitempty"`
+	Comment         string    `json:"comment,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 type PaginatedApprovalLogs struct {

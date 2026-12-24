@@ -34,13 +34,13 @@ func IsPublicRole(name string) bool {
 }
 
 type UserBasic struct {
-	ID    uint64 `gorm:"column:id"`
-	Email string `gorm:"column:email"`
+	ID    uint64
+	Email string
 }
 
 type TwoFactorInfo struct {
-	TwoFactorEnabled bool   `gorm:"column:two_factor_enabled"`
-	TwoFactorSecret  string `gorm:"column:two_factor_secret"`
+	TwoFactorEnabled bool
+	TwoFactorSecret  string
 }
 
 type Repository interface {

@@ -236,7 +236,7 @@ func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause st
 		`).
 		Where("job_offers.deleted_at IS NULL").
 		Where(whereClause, args...).
-		Scan(&detail).Error
+		Find(&detail).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
@@ -513,7 +513,7 @@ func (r *PostgresRepository) GetSkillsByOfferID(ctx context.Context, offerID uin
 		Joins("JOIN skills ON skills.id = job_offer_skills.skill_id").
 		Where("job_offer_skills.job_offer_id = ?", offerID).
 		Order("job_offer_skills.is_mandatory DESC, skills.name ASC").
-		Scan(&items).Error
+		Find(&items).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
@@ -551,7 +551,7 @@ func (r *PostgresRepository) GetLanguagesByOfferID(ctx context.Context, offerID 
 		Joins("JOIN languages ON languages.id = job_offer_languages.language_id").
 		Where("job_offer_languages.job_offer_id = ?", offerID).
 		Order("job_offer_languages.min_level_rank DESC, languages.name ASC").
-		Scan(&items).Error
+		Find(&items).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
 	}

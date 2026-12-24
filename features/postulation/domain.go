@@ -56,41 +56,41 @@ type OfferSummary struct {
 }
 
 type PostulationDetailResponse struct {
-	ID                 uint64            `json:"id" gorm:"column:id"`
-	AuthID             uint64            `json:"auth_id" gorm:"column:auth_id"`
-	JobOfferID         uint64            `json:"job_offer_id" gorm:"column:job_offer_id"`
-	StatusRaw          []byte            `json:"-" gorm:"column:status_raw"`
-	Status             *NamedItem        `json:"status,omitempty" gorm:"-"`
-	OfferRaw           []byte            `json:"-" gorm:"column:offer_raw"`
-	Offer              *OfferSummary     `json:"job_offer,omitempty" gorm:"-"`
-	CandidateRaw       []byte            `json:"-" gorm:"column:candidate_raw"`
-	Candidate          *CandidateSummary `json:"candidate,omitempty" gorm:"-"`
-	CurriculumVitaeSlug string           `json:"-" gorm:"column:cv_slug"`
-	CurriculumVitaeURL  string           `json:"curriculum_vitae_url,omitempty" gorm:"-"`
-	CoverLetter        string            `json:"cover_letter,omitempty" gorm:"column:cover_letter"`
-	RejectReason       string            `json:"reject_reason,omitempty" gorm:"column:reject_reason"`
-	Rating             *int              `json:"rating,omitempty" gorm:"column:rating"`
-	AcceptedAt         *time.Time        `json:"accepted_at,omitempty" gorm:"column:accepted_at"`
-	RejectedAt         *time.Time        `json:"rejected_at,omitempty" gorm:"column:rejected_at"`
-	CreatedAt          time.Time         `json:"created_at" gorm:"column:created_at"`
-	UpdatedAt          time.Time         `json:"updated_at" gorm:"column:updated_at"`
+	ID                  uint64            `json:"id"`
+	AuthID              uint64            `json:"auth_id"`
+	JobOfferID          uint64            `json:"job_offer_id"`
+	StatusRaw           []byte            `json:"-"`
+	Status              *NamedItem        `json:"status,omitempty" gorm:"-"`
+	OfferRaw            []byte            `json:"-"`
+	Offer               *OfferSummary     `json:"job_offer,omitempty" gorm:"-"`
+	CandidateRaw        []byte            `json:"-"`
+	Candidate           *CandidateSummary `json:"candidate,omitempty" gorm:"-"`
+	CurriculumVitaeSlug string            `json:"-" gorm:"column:cv_slug"`
+	CurriculumVitaeURL  string            `json:"curriculum_vitae_url,omitempty" gorm:"-"`
+	CoverLetter         string            `json:"cover_letter,omitempty"`
+	RejectReason        string            `json:"reject_reason,omitempty"`
+	Rating              *int              `json:"rating,omitempty"`
+	AcceptedAt          *time.Time        `json:"accepted_at,omitempty"`
+	RejectedAt          *time.Time        `json:"rejected_at,omitempty"`
+	CreatedAt           time.Time         `json:"created_at"`
+	UpdatedAt           time.Time         `json:"updated_at"`
 }
 
 type MyPostulationItem struct {
-	ID              uint64     `json:"id" gorm:"column:id"`
-	JobOfferID      uint64     `json:"job_offer_id" gorm:"column:job_offer_id"`
-	JobOfferTitle   string     `json:"job_offer_title" gorm:"column:job_offer_title"`
-	CompanyID       uint64     `json:"company_id" gorm:"column:company_id"`
-	CompanyName     string     `json:"company_name" gorm:"column:company_name"`
-	CompanyLogoSlug string     `json:"-" gorm:"column:company_logo_slug"`
+	ID              uint64     `json:"id"`
+	JobOfferID      uint64     `json:"job_offer_id"`
+	JobOfferTitle   string     `json:"job_offer_title"`
+	CompanyID       uint64     `json:"company_id"`
+	CompanyName     string     `json:"company_name"`
+	CompanyLogoSlug string     `json:"-"`
 	CompanyLogoURL  string     `json:"company_logo_url,omitempty" gorm:"-"`
-	StatusID        uint64     `json:"status_id" gorm:"column:status_id"`
-	StatusName      string     `json:"status_name" gorm:"column:status_name"`
-	RejectReason    string     `json:"reject_reason,omitempty" gorm:"column:reject_reason"`
-	Rating          *int       `json:"rating,omitempty" gorm:"column:rating"`
-	AcceptedAt      *time.Time `json:"accepted_at,omitempty" gorm:"column:accepted_at"`
-	RejectedAt      *time.Time `json:"rejected_at,omitempty" gorm:"column:rejected_at"`
-	CreatedAt       time.Time  `json:"created_at" gorm:"column:created_at"`
+	StatusID        uint64     `json:"status_id"`
+	StatusName      string     `json:"status_name"`
+	RejectReason    string     `json:"reject_reason,omitempty"`
+	Rating          *int       `json:"rating,omitempty"`
+	AcceptedAt      *time.Time `json:"accepted_at,omitempty"`
+	RejectedAt      *time.Time `json:"rejected_at,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
 }
 
 type PaginatedMyPostulations struct {
@@ -99,24 +99,24 @@ type PaginatedMyPostulations struct {
 }
 
 type OfferApplicantItem struct {
-	ID                 uint64     `json:"id" gorm:"column:id"`
-	AuthID             uint64     `json:"auth_id" gorm:"column:auth_id"`
-	Email              string     `json:"email" gorm:"column:email"`
-	FirstName          string     `json:"first_name" gorm:"column:first_name"`
-	LastName           string     `json:"last_name" gorm:"column:last_name"`
-	CandidateType      string     `json:"candidate_type" gorm:"column:candidate_type"`
-	AvatarSlug         string     `json:"-" gorm:"column:avatar_slug"`
-	AvatarURL          string     `json:"avatar_url,omitempty" gorm:"-"`
-	CurriculumVitaeSlug string    `json:"-" gorm:"column:cv_slug"`
-	CurriculumVitaeURL  string    `json:"curriculum_vitae_url,omitempty" gorm:"-"`
-	StatusID           uint64     `json:"status_id" gorm:"column:status_id"`
-	StatusName         string     `json:"status_name" gorm:"column:status_name"`
-	CoverLetter        string     `json:"cover_letter,omitempty" gorm:"column:cover_letter"`
-	RejectReason       string     `json:"reject_reason,omitempty" gorm:"column:reject_reason"`
-	Rating             *int       `json:"rating,omitempty" gorm:"column:rating"`
-	AcceptedAt         *time.Time `json:"accepted_at,omitempty" gorm:"column:accepted_at"`
-	RejectedAt         *time.Time `json:"rejected_at,omitempty" gorm:"column:rejected_at"`
-	CreatedAt          time.Time  `json:"created_at" gorm:"column:created_at"`
+	ID                  uint64     `json:"id"`
+	AuthID              uint64     `json:"auth_id"`
+	Email               string     `json:"email"`
+	FirstName           string     `json:"first_name"`
+	LastName            string     `json:"last_name"`
+	CandidateType       string     `json:"candidate_type"`
+	AvatarSlug          string     `json:"-"`
+	AvatarURL           string     `json:"avatar_url,omitempty" gorm:"-"`
+	CurriculumVitaeSlug string     `json:"-" gorm:"column:cv_slug"`
+	CurriculumVitaeURL  string     `json:"curriculum_vitae_url,omitempty" gorm:"-"`
+	StatusID            uint64     `json:"status_id"`
+	StatusName          string     `json:"status_name"`
+	CoverLetter         string     `json:"cover_letter,omitempty"`
+	RejectReason        string     `json:"reject_reason,omitempty"`
+	Rating              *int       `json:"rating,omitempty"`
+	AcceptedAt          *time.Time `json:"accepted_at,omitempty"`
+	RejectedAt          *time.Time `json:"rejected_at,omitempty"`
+	CreatedAt           time.Time  `json:"created_at"`
 }
 
 type PaginatedOfferApplicants struct {

@@ -8,37 +8,37 @@ import (
 )
 
 type CatalogItem struct {
-	ID     uint64 `json:"id" gorm:"column:id"`
-	Name   string `json:"name" gorm:"column:name"`
-	Active bool   `json:"active" gorm:"column:active"`
+	ID     uint64 `json:"id"`
+	Name   string `json:"name"`
+	Active bool   `json:"active"`
 }
 
 type StateItem struct {
-	ID        uint64 `json:"id" gorm:"column:id"`
-	CountryID uint64 `json:"country_id" gorm:"column:country_id"`
-	Name      string `json:"name" gorm:"column:name"`
-	Active    bool   `json:"active" gorm:"column:active"`
+	ID        uint64 `json:"id"`
+	CountryID uint64 `json:"country_id"`
+	Name      string `json:"name"`
+	Active    bool   `json:"active"`
 }
 
 type CityItem struct {
-	ID      uint64 `json:"id" gorm:"column:id"`
-	StateID uint64 `json:"state_id" gorm:"column:state_id"`
-	Name    string `json:"name" gorm:"column:name"`
-	Active  bool   `json:"active" gorm:"column:active"`
+	ID      uint64 `json:"id"`
+	StateID uint64 `json:"state_id"`
+	Name    string `json:"name"`
+	Active  bool   `json:"active"`
 }
 
 type CareerItem struct {
-	ID        uint64 `json:"id" gorm:"column:id"`
-	FacultyID uint64 `json:"faculty_id" gorm:"column:faculty_id"`
-	Name      string `json:"name" gorm:"column:name"`
-	Active    bool   `json:"active" gorm:"column:active"`
+	ID        uint64 `json:"id"`
+	FacultyID uint64 `json:"faculty_id"`
+	Name      string `json:"name"`
+	Active    bool   `json:"active"`
 }
 
 type SkillItem struct {
-	ID       uint64 `json:"id" gorm:"column:id"`
-	Name     string `json:"name" gorm:"column:name"`
-	Category string `json:"category" gorm:"column:category"`
-	Active   bool   `json:"active" gorm:"column:active"`
+	ID       uint64 `json:"id"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+	Active   bool   `json:"active"`
 }
 
 type CreateNameInput struct {

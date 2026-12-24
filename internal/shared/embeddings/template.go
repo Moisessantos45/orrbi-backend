@@ -20,15 +20,15 @@ type CandidateTrajectoryPromptItem struct {
 }
 
 type CandidatePromptData struct {
-	AuthID          uint64                          `gorm:"column:auth_id"`
-	CandidateType   string                          `gorm:"column:candidate_type"`
-	CareerName      string                          `gorm:"column:career_name"`
-	Description     string                          `gorm:"column:description"`
-	ContentHash     string                          `gorm:"column:content_hash"`
-	HasBaseVector   bool                            `gorm:"column:has_base_vector"`
-	SkillsRaw       []byte                          `gorm:"column:skills_raw"`
-	Skills          []CandidateSkillPromptItem      `gorm:"-"`
-	TrajectoriesRaw []byte                          `gorm:"column:trajectories_raw"`
+	AuthID          uint64
+	CandidateType   string
+	CareerName      string
+	Description     string
+	ContentHash     string
+	HasBaseVector   bool
+	SkillsRaw       []byte
+	Skills          []CandidateSkillPromptItem `gorm:"-"`
+	TrajectoriesRaw []byte
 	Trajectories    []CandidateTrajectoryPromptItem `gorm:"-"`
 }
 
@@ -38,14 +38,14 @@ type JobOfferSkillPromptItem struct {
 }
 
 type JobOfferPromptData struct {
-	JobOfferID       uint64                    `gorm:"column:job_offer_id"`
-	Title            string                    `gorm:"column:title"`
-	Description      string                    `gorm:"column:description"`
-	Responsibilities string                    `gorm:"column:responsibilities"`
-	SkillsRequired   string                    `gorm:"column:skills_required"`
-	ContentHash      string                    `gorm:"column:content_hash"`
-	HasEmbedding     bool                      `gorm:"column:has_embedding"`
-	SkillsRaw        []byte                    `gorm:"column:skills_raw"`
+	JobOfferID       uint64
+	Title            string
+	Description      string
+	Responsibilities string
+	SkillsRequired   string
+	ContentHash      string
+	HasEmbedding     bool
+	SkillsRaw        []byte
 	Skills           []JobOfferSkillPromptItem `gorm:"-"`
 }
 

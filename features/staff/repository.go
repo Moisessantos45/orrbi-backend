@@ -187,7 +187,7 @@ func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause st
 		Joins("LEFT JOIN files AS avatar_files ON avatar_files.id = staff_profiles.avatar_id").
 		Where("staff_profiles.deleted_at IS NULL").
 		Where(whereClause, args...).
-		Scan(&detail).Error
+		Find(&detail).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
@@ -216,7 +216,7 @@ func (r *PostgresRepository) ListStaff(ctx context.Context) ([]StaffDetailRespon
 		Joins("LEFT JOIN files AS avatar_files ON avatar_files.id = staff_profiles.avatar_id").
 		Where("staff_profiles.deleted_at IS NULL").
 		Order("staff_profiles.id ASC").
-		Scan(&items).Error
+		Find(&items).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
@@ -388,7 +388,7 @@ func (r *PostgresRepository) GetCompanyMemberAuthIDs(ctx context.Context, compan
 		Table("company_members").
 		Select("auth_id").
 		Where("company_id = ? AND deleted_at IS NULL", companyID).
-		Scan(&ids).Error
+		Pluck("auth_id", &ids).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
 	}

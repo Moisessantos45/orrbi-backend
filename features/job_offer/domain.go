@@ -132,70 +132,70 @@ type CompanySummary struct {
 }
 
 type JobOfferDetailResponse struct {
-	ID               uint64          `json:"id" gorm:"column:id"`
-	AuthID           uint64          `json:"auth_id" gorm:"column:auth_id"`
-	CompanyID        uint64          `json:"company_id" gorm:"column:company_id"`
-	CompanyRaw       []byte          `json:"-" gorm:"column:company_raw"`
+	ID               uint64          `json:"id"`
+	AuthID           uint64          `json:"auth_id"`
+	CompanyID        uint64          `json:"company_id"`
+	CompanyRaw       []byte          `json:"-"`
 	Company          *CompanySummary `json:"company,omitempty" gorm:"-"`
-	StatusRaw        []byte          `json:"-" gorm:"column:status_raw"`
+	StatusRaw        []byte          `json:"-"`
 	Status           *NamedItem      `json:"status,omitempty" gorm:"-"`
-	ModalityRaw      []byte          `json:"-" gorm:"column:modality_raw"`
+	ModalityRaw      []byte          `json:"-"`
 	Modality         *NamedItem      `json:"modality,omitempty" gorm:"-"`
-	JobTypeRaw       []byte          `json:"-" gorm:"column:job_type_raw"`
+	JobTypeRaw       []byte          `json:"-"`
 	JobType          *NamedItem      `json:"job_type,omitempty" gorm:"-"`
-	ReviewedAt       *time.Time      `json:"reviewed_at,omitempty" gorm:"column:reviewed_at"`
-	ReviewNotes      string          `json:"review_notes,omitempty" gorm:"column:review_notes"`
-	Title            string          `json:"title" gorm:"column:title"`
-	Description      string          `json:"description" gorm:"column:description"`
-	SalaryMin        *float64        `json:"salary_min,omitempty" gorm:"column:salary_min"`
-	SalaryMax        *float64        `json:"salary_max,omitempty" gorm:"column:salary_max"`
-	SalaryCurrency   string          `json:"salary_currency" gorm:"column:salary_currency"`
-	SalaryPeriod     string          `json:"salary_period" gorm:"column:salary_period"`
-	ShowSalary       bool            `json:"show_salary" gorm:"column:show_salary"`
-	StartTime        *string         `json:"start_time,omitempty" gorm:"column:start_time"`
-	EndTime          *string         `json:"end_time,omitempty" gorm:"column:end_time"`
-	Vacancies        uint            `json:"vacancies" gorm:"column:vacancies"`
-	ForStudents      bool            `json:"for_students" gorm:"column:for_students"`
-	ForGraduates     bool            `json:"for_graduates" gorm:"column:for_graduates"`
-	ForExternals     bool            `json:"for_externals" gorm:"column:for_externals"`
-	Latitude         *float64        `json:"latitude,omitempty" gorm:"column:latitude"`
-	Longitude        *float64        `json:"longitude,omitempty" gorm:"column:longitude"`
-	Responsibilities string          `json:"responsibilities,omitempty" gorm:"column:responsibilities"`
-	SkillsRequired   string          `json:"skills_required,omitempty" gorm:"column:skills_required"`
-	Benefits         string          `json:"benefits,omitempty" gorm:"column:benefits"`
-	PublicationDate  time.Time       `json:"publication_date" gorm:"column:publication_date"`
-	ExpirationDate   time.Time       `json:"expiration_date" gorm:"column:expiration_date"`
-	CreatedAt        time.Time       `json:"created_at" gorm:"column:created_at"`
-	UpdatedAt        time.Time       `json:"updated_at" gorm:"column:updated_at"`
+	ReviewedAt       *time.Time      `json:"reviewed_at,omitempty"`
+	ReviewNotes      string          `json:"review_notes,omitempty"`
+	Title            string          `json:"title"`
+	Description      string          `json:"description"`
+	SalaryMin        *float64        `json:"salary_min,omitempty"`
+	SalaryMax        *float64        `json:"salary_max,omitempty"`
+	SalaryCurrency   string          `json:"salary_currency"`
+	SalaryPeriod     string          `json:"salary_period"`
+	ShowSalary       bool            `json:"show_salary"`
+	StartTime        *string         `json:"start_time,omitempty"`
+	EndTime          *string         `json:"end_time,omitempty"`
+	Vacancies        uint            `json:"vacancies"`
+	ForStudents      bool            `json:"for_students"`
+	ForGraduates     bool            `json:"for_graduates"`
+	ForExternals     bool            `json:"for_externals"`
+	Latitude         *float64        `json:"latitude,omitempty"`
+	Longitude        *float64        `json:"longitude,omitempty"`
+	Responsibilities string          `json:"responsibilities,omitempty"`
+	SkillsRequired   string          `json:"skills_required,omitempty"`
+	Benefits         string          `json:"benefits,omitempty"`
+	PublicationDate  time.Time       `json:"publication_date"`
+	ExpirationDate   time.Time       `json:"expiration_date"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
 }
 
 type JobOfferListItem struct {
-	ID              uint64    `json:"id" gorm:"column:id"`
-	CompanyID       uint64    `json:"company_id" gorm:"column:company_id"`
-	CompanyName     string    `json:"company_name" gorm:"column:company_name"`
-	CompanyLogoSlug string    `json:"-" gorm:"column:company_logo_slug"`
+	ID              uint64    `json:"id"`
+	CompanyID       uint64    `json:"company_id"`
+	CompanyName     string    `json:"company_name"`
+	CompanyLogoSlug string    `json:"-"`
 	CompanyLogoURL  string    `json:"company_logo_url,omitempty" gorm:"-"`
-	StatusID        uint64    `json:"status_id" gorm:"column:status_id"`
-	StatusName      string    `json:"status_name" gorm:"column:status_name"`
-	ModalityID      uint64    `json:"modality_id" gorm:"column:modality_id"`
-	ModalityName    string    `json:"modality_name" gorm:"column:modality_name"`
-	JobTypeID       uint64    `json:"job_type_id" gorm:"column:job_type_id"`
-	JobTypeName     string    `json:"job_type_name" gorm:"column:job_type_name"`
-	Title           string    `json:"title" gorm:"column:title"`
-	SalaryMin       *float64  `json:"salary_min,omitempty" gorm:"column:salary_min"`
-	SalaryMax       *float64  `json:"salary_max,omitempty" gorm:"column:salary_max"`
-	SalaryCurrency  string    `json:"salary_currency" gorm:"column:salary_currency"`
-	SalaryPeriod    string    `json:"salary_period" gorm:"column:salary_period"`
-	ShowSalary      bool      `json:"show_salary" gorm:"column:show_salary"`
-	Vacancies       uint      `json:"vacancies" gorm:"column:vacancies"`
-	ForStudents     bool      `json:"for_students" gorm:"column:for_students"`
-	ForGraduates    bool      `json:"for_graduates" gorm:"column:for_graduates"`
-	ForExternals    bool      `json:"for_externals" gorm:"column:for_externals"`
-	Latitude        *float64  `json:"latitude,omitempty" gorm:"column:latitude"`
-	Longitude       *float64  `json:"longitude,omitempty" gorm:"column:longitude"`
-	PublicationDate time.Time `json:"publication_date" gorm:"column:publication_date"`
-	ExpirationDate  time.Time `json:"expiration_date" gorm:"column:expiration_date"`
-	CreatedAt       time.Time `json:"created_at" gorm:"column:created_at"`
+	StatusID        uint64    `json:"status_id"`
+	StatusName      string    `json:"status_name"`
+	ModalityID      uint64    `json:"modality_id"`
+	ModalityName    string    `json:"modality_name"`
+	JobTypeID       uint64    `json:"job_type_id"`
+	JobTypeName     string    `json:"job_type_name"`
+	Title           string    `json:"title"`
+	SalaryMin       *float64  `json:"salary_min,omitempty"`
+	SalaryMax       *float64  `json:"salary_max,omitempty"`
+	SalaryCurrency  string    `json:"salary_currency"`
+	SalaryPeriod    string    `json:"salary_period"`
+	ShowSalary      bool      `json:"show_salary"`
+	Vacancies       uint      `json:"vacancies"`
+	ForStudents     bool      `json:"for_students"`
+	ForGraduates    bool      `json:"for_graduates"`
+	ForExternals    bool      `json:"for_externals"`
+	Latitude        *float64  `json:"latitude,omitempty"`
+	Longitude       *float64  `json:"longitude,omitempty"`
+	PublicationDate time.Time `json:"publication_date"`
+	ExpirationDate  time.Time `json:"expiration_date"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 type PaginatedJobOffers struct {
@@ -204,30 +204,30 @@ type PaginatedJobOffers struct {
 }
 
 type JobOfferSkillDetail struct {
-	ID          uint64 `json:"id" gorm:"column:id"`
-	SkillID     uint64 `json:"skill_id" gorm:"column:skill_id"`
-	SkillName   string `json:"skill_name" gorm:"column:skill_name"`
-	Category    string `json:"category" gorm:"column:category"`
-	IsMandatory bool   `json:"is_mandatory" gorm:"column:is_mandatory"`
+	ID          uint64 `json:"id"`
+	SkillID     uint64 `json:"skill_id"`
+	SkillName   string `json:"skill_name"`
+	Category    string `json:"category"`
+	IsMandatory bool   `json:"is_mandatory"`
 }
 
 type JobOfferLanguageDetail struct {
-	ID           uint64 `json:"id" gorm:"column:id"`
-	LanguageID   uint64 `json:"language_id" gorm:"column:language_id"`
-	LanguageName string `json:"language_name" gorm:"column:language_name"`
-	MinLevel     string `json:"min_level" gorm:"column:min_level"`
-	MinLevelRank uint8  `json:"min_level_rank" gorm:"column:min_level_rank"`
+	ID           uint64 `json:"id"`
+	LanguageID   uint64 `json:"language_id"`
+	LanguageName string `json:"language_name"`
+	MinLevel     string `json:"min_level"`
+	MinLevelRank uint8  `json:"min_level_rank"`
 }
 
 type ApprovalLogItem struct {
-	ID              uint64    `json:"id" gorm:"column:id"`
-	JobOfferID      uint64    `json:"job_offer_id" gorm:"column:job_offer_id"`
-	FromStatusName  string    `json:"from_status_name,omitempty" gorm:"column:from_status_name"`
-	ToStatusName    string    `json:"to_status_name" gorm:"column:to_status_name"`
-	ReviewedByEmail string    `json:"reviewed_by_email" gorm:"column:reviewed_by_email"`
-	ReviewedByName  string    `json:"reviewed_by_name,omitempty" gorm:"column:reviewed_by_name"`
-	Comment         string    `json:"comment,omitempty" gorm:"column:comment"`
-	CreatedAt       time.Time `json:"created_at" gorm:"column:created_at"`
+	ID              uint64    `json:"id"`
+	JobOfferID      uint64    `json:"job_offer_id"`
+	FromStatusName  string    `json:"from_status_name,omitempty"`
+	ToStatusName    string    `json:"to_status_name"`
+	ReviewedByEmail string    `json:"reviewed_by_email"`
+	ReviewedByName  string    `json:"reviewed_by_name,omitempty"`
+	Comment         string    `json:"comment,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 type PaginatedApprovalLogs struct {

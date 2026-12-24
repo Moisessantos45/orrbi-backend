@@ -165,7 +165,7 @@ func (r *PostgresRepository) GetCompanyMemberAuthIDs(ctx context.Context, compan
 		Table("company_members").
 		Select("auth_id").
 		Where("company_id = ? AND deleted_at IS NULL", companyID).
-		Scan(&ids).Error
+		Pluck("auth_id", &ids).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
@@ -246,7 +246,7 @@ func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause st
 		Joins("LEFT JOIN cities ON cities.id = companies.city_id").
 		Where("companies.deleted_at IS NULL").
 		Where(whereClause, args...).
-		Scan(&detail).Error
+		Find(&detail).Error
 
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
@@ -287,7 +287,7 @@ func (r *PostgresRepository) GetMembersByCompanyID(ctx context.Context, companyI
 		Joins("JOIN auths ON auths.id = company_members.auth_id").
 		Where("company_members.company_id = ? AND company_members.deleted_at IS NULL", companyID).
 		Order("company_members.id ASC").
-		Scan(&members).Error
+		Find(&members).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
 	}

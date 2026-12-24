@@ -277,7 +277,7 @@ func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause st
 		Joins("LEFT JOIN files AS cv_files ON cv_files.id = postulations.curriculum_vitae_id").
 		Where("postulations.deleted_at IS NULL").
 		Where(whereClause, args...).
-		Scan(&detail).Error
+		Find(&detail).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
 	}

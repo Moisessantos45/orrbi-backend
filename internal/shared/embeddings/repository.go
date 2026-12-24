@@ -69,7 +69,7 @@ func (r *Repository) GetCandidatePromptData(ctx context.Context, authID uint64) 
 		Joins("LEFT JOIN careers ON careers.id = ap.career_id").
 		Joins("LEFT JOIN candidate_matches ON candidate_matches.auth_id = candidate_profiles.auth_id").
 		Where("candidate_profiles.auth_id = ? AND candidate_profiles.deleted_at IS NULL", authID).
-		Scan(&data).Error
+		Find(&data).Error
 
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
@@ -151,7 +151,7 @@ func (r *Repository) GetJobOfferPromptData(ctx context.Context, jobOfferID uint6
 		`).
 		Joins("LEFT JOIN job_offer_vectors ON job_offer_vectors.job_offer_id = job_offers.id").
 		Where("job_offers.id = ? AND job_offers.deleted_at IS NULL", jobOfferID).
-		Scan(&data).Error
+		Find(&data).Error
 
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
