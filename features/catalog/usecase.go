@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
+	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
 	"strings"
 	"time"
@@ -84,8 +86,79 @@ func (uc *UseCase) listSimpleCached(ctx context.Context, table string, includeIn
 	return items, nil
 }
 
-func (uc *UseCase) ListCountries(ctx context.Context, includeInactive bool) ([]CatalogItem, error) {
-	return uc.listSimpleCached(ctx, "countries", includeInactive)
+func getCachedValue[T any](ctx context.Context, rd *redis.Client, key string) (*T, bool) {
+	if rd == nil {
+		return nil, false
+	}
+	raw, err := rd.Get(ctx, key).Result()
+	if err != nil || raw == "" {
+		return nil, false
+	}
+	var val T
+	if err := json.Unmarshal([]byte(raw), &val); err != nil {
+		return nil, false
+	}
+	return &val, true
+}
+
+func setCachedValue[T any](ctx context.Context, rd *redis.Client, key string, val *T) {
+	if rd == nil || val == nil {
+		return
+	}
+	raw, err := json.Marshal(val)
+	if err == nil {
+		_ = rd.Set(ctx, key, raw, catalogCacheTTL).Err()
+	}
+}
+
+func normalizePageParams(page int, pageSize int) (int, int) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	return page, pageSize
+}
+
+func (uc *UseCase) ListCountries(ctx context.Context, search string, includeInactive bool, page int, pageSize int) (*PaginatedCatalogItems, error) {
+	page, pageSize = normalizePageParams(page, pageSize)
+	q := strings.TrimSpace(search)
+
+	cacheKey := fmt.Sprintf("catalog:countries:%t:%d:%d", includeInactive, page, pageSize)
+	if q == "" {
+		if cached, ok := getCachedValue[PaginatedCatalogItems](ctx, uc.rd, cacheKey); ok {
+			return cached, nil
+		}
+	}
+
+	offset := (page - 1) * pageSize
+	items, total, err := uc.repo.ListCountries(ctx, q, includeInactive, offset, pageSize)
+	if err != nil {
+		return nil, err
+	}
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	res := &PaginatedCatalogItems{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages,
+		},
+	}
+	if q == "" {
+		setCachedValue(ctx, uc.rd, cacheKey, res)
+	}
+	return res, nil
 }
 
 func (uc *UseCase) CreateCountry(ctx context.Context, input CreateNameInput) (*CatalogItem, error) {
@@ -126,17 +199,41 @@ func (uc *UseCase) SetCountryActive(ctx context.Context, id uint64, active bool)
 	return nil
 }
 
-func (uc *UseCase) ListStates(ctx context.Context, countryID uint64, includeInactive bool) ([]StateItem, error) {
-	key := fmt.Sprintf("catalog:states:%d:%t", countryID, includeInactive)
-	if cached, ok := getCached[StateItem](ctx, uc.rd, key); ok {
-		return cached, nil
+func (uc *UseCase) ListStates(ctx context.Context, countryID uint64, search string, includeInactive bool, page int, pageSize int) (*PaginatedStates, error) {
+	page, pageSize = normalizePageParams(page, pageSize)
+	q := strings.TrimSpace(search)
+
+	cacheKey := fmt.Sprintf("catalog:states:%d:%t:%d:%d", countryID, includeInactive, page, pageSize)
+	if q == "" {
+		if cached, ok := getCachedValue[PaginatedStates](ctx, uc.rd, cacheKey); ok {
+			return cached, nil
+		}
 	}
-	items, err := uc.repo.ListStates(ctx, countryID, includeInactive)
+
+	offset := (page - 1) * pageSize
+	items, total, err := uc.repo.ListStates(ctx, countryID, q, includeInactive, offset, pageSize)
 	if err != nil {
 		return nil, err
 	}
-	setCached(ctx, uc.rd, key, items)
-	return items, nil
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	res := &PaginatedStates{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages,
+		},
+	}
+	if q == "" {
+		setCachedValue(ctx, uc.rd, cacheKey, res)
+	}
+	return res, nil
 }
 
 func (uc *UseCase) CreateState(ctx context.Context, input CreateStateInput) (*StateItem, error) {
@@ -180,17 +277,41 @@ func (uc *UseCase) SetStateActive(ctx context.Context, id uint64, active bool) e
 	return nil
 }
 
-func (uc *UseCase) ListCities(ctx context.Context, stateID uint64, includeInactive bool) ([]CityItem, error) {
-	key := fmt.Sprintf("catalog:cities:%d:%t", stateID, includeInactive)
-	if cached, ok := getCached[CityItem](ctx, uc.rd, key); ok {
-		return cached, nil
+func (uc *UseCase) ListCities(ctx context.Context, stateID uint64, search string, includeInactive bool, page int, pageSize int) (*PaginatedCities, error) {
+	page, pageSize = normalizePageParams(page, pageSize)
+	q := strings.TrimSpace(search)
+
+	cacheKey := fmt.Sprintf("catalog:cities:%d:%t:%d:%d", stateID, includeInactive, page, pageSize)
+	if q == "" {
+		if cached, ok := getCachedValue[PaginatedCities](ctx, uc.rd, cacheKey); ok {
+			return cached, nil
+		}
 	}
-	items, err := uc.repo.ListCities(ctx, stateID, includeInactive)
+
+	offset := (page - 1) * pageSize
+	items, total, err := uc.repo.ListCities(ctx, stateID, q, includeInactive, offset, pageSize)
 	if err != nil {
 		return nil, err
 	}
-	setCached(ctx, uc.rd, key, items)
-	return items, nil
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	res := &PaginatedCities{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages,
+		},
+	}
+	if q == "" {
+		setCachedValue(ctx, uc.rd, cacheKey, res)
+	}
+	return res, nil
 }
 
 func (uc *UseCase) CreateCity(ctx context.Context, input CreateCityInput) (*CityItem, error) {
@@ -456,22 +577,42 @@ func (uc *UseCase) SetLanguageActive(ctx context.Context, id uint64, active bool
 	return nil
 }
 
-func (uc *UseCase) ListSkills(ctx context.Context, category string, query string, includeInactive bool) ([]SkillItem, error) {
+func (uc *UseCase) ListSkills(ctx context.Context, category string, query string, includeInactive bool, page int, pageSize int) (*PaginatedSkills, error) {
+	page, pageSize = normalizePageParams(page, pageSize)
 	cat := strings.ToLower(strings.TrimSpace(category))
 	q := strings.TrimSpace(query)
+
+	cacheKey := fmt.Sprintf("catalog:skills:%s:%t:%d:%d", cat, includeInactive, page, pageSize)
 	if q == "" {
-		key := fmt.Sprintf("catalog:skills:%s:%t", cat, includeInactive)
-		if cached, ok := getCached[SkillItem](ctx, uc.rd, key); ok {
+		if cached, ok := getCachedValue[PaginatedSkills](ctx, uc.rd, cacheKey); ok {
 			return cached, nil
 		}
-		items, err := uc.repo.ListSkills(ctx, cat, "", includeInactive)
-		if err != nil {
-			return nil, err
-		}
-		setCached(ctx, uc.rd, key, items)
-		return items, nil
 	}
-	return uc.repo.ListSkills(ctx, cat, q, includeInactive)
+
+	offset := (page - 1) * pageSize
+	items, total, err := uc.repo.ListSkills(ctx, cat, q, includeInactive, offset, pageSize)
+	if err != nil {
+		return nil, err
+	}
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	res := &PaginatedSkills{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages,
+		},
+	}
+	if q == "" {
+		setCachedValue(ctx, uc.rd, cacheKey, res)
+	}
+	return res, nil
 }
 
 func (uc *UseCase) CreateSkill(ctx context.Context, input CreateSkillInput) (*SkillItem, error) {

@@ -32,38 +32,103 @@ func (r *PostgresRepository) ListSimple(ctx context.Context, table string, inclu
 	return items, nil
 }
 
-func (r *PostgresRepository) ListStates(ctx context.Context, countryID uint64, includeInactive bool) ([]StateItem, error) {
-	items := make([]StateItem, 0)
-	query := r.db.WithContext(ctx).
-		Table("states").
-		Select("id, country_id, name, active")
-	if countryID > 0 {
-		query = query.Where("country_id = ?", countryID)
-	}
+func (r *PostgresRepository) ListCountries(ctx context.Context, search string, includeInactive bool, offset int, limit int) ([]CatalogItem, int64, error) {
+	baseQuery := r.db.WithContext(ctx).Table("countries")
 	if !includeInactive {
-		query = query.Where("active = ?", true)
+		baseQuery = baseQuery.Where("active = ?", true)
 	}
-	if err := query.Order("name ASC").Find(&items).Error; err != nil {
-		return nil, helper.TranslateDBError(err)
+	if q := strings.TrimSpace(search); q != "" {
+		baseQuery = baseQuery.Where("name ILIKE ?", "%"+q+"%")
 	}
-	return items, nil
+
+	var totalCount int64
+	countSession := baseQuery.Session(&gorm.Session{})
+	dataSession := baseQuery.Session(&gorm.Session{})
+
+	if err := countSession.Count(&totalCount).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	if totalCount == 0 {
+		return []CatalogItem{}, 0, nil
+	}
+
+	var items []CatalogItem
+	if err := dataSession.Select("id, name, active").
+		Order("name ASC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	return items, totalCount, nil
 }
 
-func (r *PostgresRepository) ListCities(ctx context.Context, stateID uint64, includeInactive bool) ([]CityItem, error) {
-	items := make([]CityItem, 0)
-	query := r.db.WithContext(ctx).
-		Table("cities").
-		Select("id, state_id, name, active")
-	if stateID > 0 {
-		query = query.Where("state_id = ?", stateID)
+func (r *PostgresRepository) ListStates(ctx context.Context, countryID uint64, search string, includeInactive bool, offset int, limit int) ([]StateItem, int64, error) {
+	baseQuery := r.db.WithContext(ctx).Table("states")
+	if countryID > 0 {
+		baseQuery = baseQuery.Where("country_id = ?", countryID)
 	}
 	if !includeInactive {
-		query = query.Where("active = ?", true)
+		baseQuery = baseQuery.Where("active = ?", true)
 	}
-	if err := query.Order("name ASC").Find(&items).Error; err != nil {
-		return nil, helper.TranslateDBError(err)
+	if q := strings.TrimSpace(search); q != "" {
+		baseQuery = baseQuery.Where("name ILIKE ?", "%"+q+"%")
 	}
-	return items, nil
+
+	var totalCount int64
+	countSession := baseQuery.Session(&gorm.Session{})
+	dataSession := baseQuery.Session(&gorm.Session{})
+
+	if err := countSession.Count(&totalCount).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	if totalCount == 0 {
+		return []StateItem{}, 0, nil
+	}
+
+	var items []StateItem
+	if err := dataSession.Select("id, country_id, name, active").
+		Order("name ASC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	return items, totalCount, nil
+}
+
+func (r *PostgresRepository) ListCities(ctx context.Context, stateID uint64, search string, includeInactive bool, offset int, limit int) ([]CityItem, int64, error) {
+	baseQuery := r.db.WithContext(ctx).Table("cities")
+	if stateID > 0 {
+		baseQuery = baseQuery.Where("state_id = ?", stateID)
+	}
+	if !includeInactive {
+		baseQuery = baseQuery.Where("active = ?", true)
+	}
+	if q := strings.TrimSpace(search); q != "" {
+		baseQuery = baseQuery.Where("name ILIKE ?", "%"+q+"%")
+	}
+
+	var totalCount int64
+	countSession := baseQuery.Session(&gorm.Session{})
+	dataSession := baseQuery.Session(&gorm.Session{})
+
+	if err := countSession.Count(&totalCount).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	if totalCount == 0 {
+		return []CityItem{}, 0, nil
+	}
+
+	var items []CityItem
+	if err := dataSession.Select("id, state_id, name, active").
+		Order("name ASC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	return items, totalCount, nil
 }
 
 func (r *PostgresRepository) ListCareers(ctx context.Context, facultyID uint64, includeInactive bool) ([]CareerItem, error) {
@@ -83,26 +148,38 @@ func (r *PostgresRepository) ListCareers(ctx context.Context, facultyID uint64, 
 	return items, nil
 }
 
-func (r *PostgresRepository) ListSkills(ctx context.Context, category string, search string, includeInactive bool) ([]SkillItem, error) {
-	items := make([]SkillItem, 0)
-	query := r.db.WithContext(ctx).
-		Table("skills").
-		Select("id, name, category, active")
-
+func (r *PostgresRepository) ListSkills(ctx context.Context, category string, search string, includeInactive bool, offset int, limit int) ([]SkillItem, int64, error) {
+	baseQuery := r.db.WithContext(ctx).Table("skills")
 	if !includeInactive {
-		query = query.Where("active = ?", true)
+		baseQuery = baseQuery.Where("active = ?", true)
 	}
 	if cat := strings.ToLower(strings.TrimSpace(category)); cat != "" {
-		query = query.Where("category = ?", cat)
+		baseQuery = baseQuery.Where("category = ?", cat)
 	}
 	if q := strings.TrimSpace(search); q != "" {
-		query = query.Where("name ILIKE ?", "%"+q+"%")
+		baseQuery = baseQuery.Where("name ILIKE ?", "%"+q+"%")
 	}
 
-	if err := query.Order("name ASC").Find(&items).Error; err != nil {
-		return nil, helper.TranslateDBError(err)
+	var totalCount int64
+	countSession := baseQuery.Session(&gorm.Session{})
+	dataSession := baseQuery.Session(&gorm.Session{})
+
+	if err := countSession.Count(&totalCount).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
 	}
-	return items, nil
+	if totalCount == 0 {
+		return []SkillItem{}, 0, nil
+	}
+
+	var items []SkillItem
+	if err := dataSession.Select("id, name, category, active").
+		Order("name ASC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	return items, totalCount, nil
 }
 
 func (r *PostgresRepository) CreateCountry(ctx context.Context, entity *models.Country) error {

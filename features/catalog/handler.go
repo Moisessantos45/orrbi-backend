@@ -38,12 +38,21 @@ func parseIncludeInactive(c *gin.Context) bool {
 }
 
 func (h *Handler) ListCountries(c *gin.Context) {
-	items, err := h.s.ListCountries(c.Request.Context(), parseIncludeInactive(c))
+	p, err := utils.ParsePagination(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+	search := c.Query("search")
+	if search == "" {
+		search = c.Query("q")
+	}
+	result, err := h.s.ListCountries(c.Request.Context(), search, parseIncludeInactive(c), p.Page, p.PageSize)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": items, "success": true})
+	c.JSON(http.StatusOK, gin.H{"data": result.Data, "paginate": result.Paginate, "success": true})
 }
 
 func (h *Handler) CreateCountry(c *gin.Context) {
@@ -98,12 +107,21 @@ func (h *Handler) ListStates(c *gin.Context) {
 	if !ok {
 		return
 	}
-	items, err := h.s.ListStates(c.Request.Context(), countryID, parseIncludeInactive(c))
+	p, err := utils.ParsePagination(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+	search := c.Query("search")
+	if search == "" {
+		search = c.Query("q")
+	}
+	result, err := h.s.ListStates(c.Request.Context(), countryID, search, parseIncludeInactive(c), p.Page, p.PageSize)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": items, "success": true})
+	c.JSON(http.StatusOK, gin.H{"data": result.Data, "paginate": result.Paginate, "success": true})
 }
 
 func (h *Handler) CreateState(c *gin.Context) {
@@ -158,12 +176,21 @@ func (h *Handler) ListCities(c *gin.Context) {
 	if !ok {
 		return
 	}
-	items, err := h.s.ListCities(c.Request.Context(), stateID, parseIncludeInactive(c))
+	p, err := utils.ParsePagination(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+	search := c.Query("search")
+	if search == "" {
+		search = c.Query("q")
+	}
+	result, err := h.s.ListCities(c.Request.Context(), stateID, search, parseIncludeInactive(c), p.Page, p.PageSize)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": items, "success": true})
+	c.JSON(http.StatusOK, gin.H{"data": result.Data, "paginate": result.Paginate, "success": true})
 }
 
 func (h *Handler) CreateCity(c *gin.Context) {
@@ -498,12 +525,21 @@ func (h *Handler) SetLanguageActive(c *gin.Context) {
 }
 
 func (h *Handler) ListSkills(c *gin.Context) {
-	items, err := h.s.ListSkills(c.Request.Context(), c.Query("category"), c.Query("q"), parseIncludeInactive(c))
+	p, err := utils.ParsePagination(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+	search := c.Query("q")
+	if search == "" {
+		search = c.Query("search")
+	}
+	result, err := h.s.ListSkills(c.Request.Context(), c.Query("category"), search, parseIncludeInactive(c), p.Page, p.PageSize)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": items, "success": true})
+	c.JSON(http.StatusOK, gin.H{"data": result.Data, "paginate": result.Paginate, "success": true})
 }
 
 func (h *Handler) CreateSkill(c *gin.Context) {

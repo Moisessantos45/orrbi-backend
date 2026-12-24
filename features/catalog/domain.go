@@ -41,6 +41,26 @@ type SkillItem struct {
 	Active   bool   `json:"active"`
 }
 
+type PaginatedCatalogItems struct {
+	Data     []CatalogItem     `json:"data"`
+	Paginate models.Pagination `json:"paginate"`
+}
+
+type PaginatedStates struct {
+	Data     []StateItem       `json:"data"`
+	Paginate models.Pagination `json:"paginate"`
+}
+
+type PaginatedCities struct {
+	Data     []CityItem        `json:"data"`
+	Paginate models.Pagination `json:"paginate"`
+}
+
+type PaginatedSkills struct {
+	Data     []SkillItem       `json:"data"`
+	Paginate models.Pagination `json:"paginate"`
+}
+
 type CreateNameInput struct {
 	Name string `json:"name" binding:"required,min=2,max=150"`
 }
@@ -95,10 +115,11 @@ type UpdateSkillInput struct {
 
 type Repository interface {
 	ListSimple(ctx context.Context, table string, includeInactive bool) ([]CatalogItem, error)
-	ListStates(ctx context.Context, countryID uint64, includeInactive bool) ([]StateItem, error)
-	ListCities(ctx context.Context, stateID uint64, includeInactive bool) ([]CityItem, error)
+	ListCountries(ctx context.Context, search string, includeInactive bool, offset int, limit int) ([]CatalogItem, int64, error)
+	ListStates(ctx context.Context, countryID uint64, search string, includeInactive bool, offset int, limit int) ([]StateItem, int64, error)
+	ListCities(ctx context.Context, stateID uint64, search string, includeInactive bool, offset int, limit int) ([]CityItem, int64, error)
 	ListCareers(ctx context.Context, facultyID uint64, includeInactive bool) ([]CareerItem, error)
-	ListSkills(ctx context.Context, category string, query string, includeInactive bool) ([]SkillItem, error)
+	ListSkills(ctx context.Context, category string, query string, includeInactive bool, offset int, limit int) ([]SkillItem, int64, error)
 
 	CreateCountry(ctx context.Context, entity *models.Country) error
 	CreateState(ctx context.Context, entity *models.State) error
@@ -115,17 +136,17 @@ type Repository interface {
 }
 
 type Service interface {
-	ListCountries(ctx context.Context, includeInactive bool) ([]CatalogItem, error)
+	ListCountries(ctx context.Context, search string, includeInactive bool, page int, pageSize int) (*PaginatedCatalogItems, error)
 	CreateCountry(ctx context.Context, input CreateNameInput) (*CatalogItem, error)
 	UpdateCountry(ctx context.Context, id uint64, input UpdateNameInput) error
 	SetCountryActive(ctx context.Context, id uint64, active bool) error
 
-	ListStates(ctx context.Context, countryID uint64, includeInactive bool) ([]StateItem, error)
+	ListStates(ctx context.Context, countryID uint64, search string, includeInactive bool, page int, pageSize int) (*PaginatedStates, error)
 	CreateState(ctx context.Context, input CreateStateInput) (*StateItem, error)
 	UpdateState(ctx context.Context, id uint64, input UpdateStateInput) error
 	SetStateActive(ctx context.Context, id uint64, active bool) error
 
-	ListCities(ctx context.Context, stateID uint64, includeInactive bool) ([]CityItem, error)
+	ListCities(ctx context.Context, stateID uint64, search string, includeInactive bool, page int, pageSize int) (*PaginatedCities, error)
 	CreateCity(ctx context.Context, input CreateCityInput) (*CityItem, error)
 	UpdateCity(ctx context.Context, id uint64, input UpdateCityInput) error
 	SetCityActive(ctx context.Context, id uint64, active bool) error
@@ -155,7 +176,7 @@ type Service interface {
 	UpdateLanguage(ctx context.Context, id uint64, input UpdateNameInput) error
 	SetLanguageActive(ctx context.Context, id uint64, active bool) error
 
-	ListSkills(ctx context.Context, category string, query string, includeInactive bool) ([]SkillItem, error)
+	ListSkills(ctx context.Context, category string, query string, includeInactive bool, page int, pageSize int) (*PaginatedSkills, error)
 	CreateSkill(ctx context.Context, input CreateSkillInput) (*SkillItem, error)
 	UpdateSkill(ctx context.Context, id uint64, input UpdateSkillInput) error
 	SetSkillActive(ctx context.Context, id uint64, active bool) error
