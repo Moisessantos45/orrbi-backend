@@ -105,12 +105,6 @@ func (uc *UseCase) Create(ctx context.Context, authID uint64, input CreateJobOff
 			return err
 		}
 
-		if offer.Latitude != nil && offer.Longitude != nil {
-			if err := txRepo.UpdateLocation(ctx, offer.ID, offer.Latitude, offer.Longitude); err != nil {
-				return err
-			}
-		}
-
 		for _, sInput := range input.Skills {
 			skillEntity, err := NewJobOfferSkill(offer.ID, sInput)
 			if err != nil {
@@ -213,17 +207,9 @@ func (uc *UseCase) Update(ctx context.Context, authID uint64, offerID uint64, in
 		data["status_job_offer_id"] = pendingStatusID
 	}
 
-	coordsChanged := input.Latitude != nil || input.Longitude != nil
-
 	err = uc.repo.WithTransaction(func(txRepo Repository) error {
 		if err := txRepo.Update(ctx, offerID, data); err != nil {
 			return err
-		}
-
-		if coordsChanged {
-			if err := txRepo.UpdateLocation(ctx, offerID, targetLat, targetLng); err != nil {
-				return err
-			}
 		}
 
 		if wasPublished {

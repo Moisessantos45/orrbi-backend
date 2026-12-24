@@ -267,7 +267,6 @@ type Repository interface {
 	ListForStaff(ctx context.Context, statusID uint64, companyID uint64, search string, offset int, limit int) ([]JobOfferListItem, int64, error)
 	Create(ctx context.Context, offer *models.JobOffer) error
 	Update(ctx context.Context, offerID uint64, data map[string]any) error
-	UpdateLocation(ctx context.Context, offerID uint64, lat *float64, lng *float64) error
 	UpdateReview(ctx context.Context, offerID uint64, statusID uint64, reviewedByID uint64, notes string) error
 	CreateApprovalLog(ctx context.Context, entry *models.JobOfferApprovalLog) error
 	ListApprovalLogs(ctx context.Context, offerID uint64, offset int, limit int) ([]ApprovalLogItem, int64, error)

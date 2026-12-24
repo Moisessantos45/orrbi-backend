@@ -434,22 +434,6 @@ func (r *PostgresRepository) Update(ctx context.Context, offerID uint64, data ma
 	return nil
 }
 
-func (r *PostgresRepository) UpdateLocation(ctx context.Context, offerID uint64, lat *float64, lng *float64) error {
-	if lat == nil || lng == nil {
-		return helper.TranslateDBError(
-			r.db.WithContext(ctx).Exec("UPDATE job_offers SET location = NULL WHERE id = ?", offerID).Error,
-		)
-	}
-	return helper.TranslateDBError(
-		r.db.WithContext(ctx).Exec(
-			"UPDATE job_offers SET location = ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography WHERE id = ?",
-			*lng,
-			*lat,
-			offerID,
-		).Error,
-	)
-}
-
 func (r *PostgresRepository) UpdateReview(ctx context.Context, offerID uint64, statusID uint64, reviewedByID uint64, notes string) error {
 	now := time.Now()
 	result := r.db.WithContext(ctx).
