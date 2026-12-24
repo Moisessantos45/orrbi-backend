@@ -395,6 +395,26 @@ func (r *PostgresRepository) GetCompanyMemberAuthIDs(ctx context.Context, compan
 	return ids, nil
 }
 
+func (r *PostgresRepository) GetCompanyNotificationContact(ctx context.Context, companyID uint64) (string, string, error) {
+	var row struct {
+		Email          string `gorm:"column:email"`
+		CommercialName string `gorm:"column:commercial_name"`
+	}
+	err := r.db.WithContext(ctx).
+		Table("companies").
+		Select("COALESCE(NULLIF(companies.email, ''), auths.email) AS email, companies.commercial_name").
+		Joins("JOIN auths ON auths.id = companies.created_by_id").
+		Where("companies.id = ? AND companies.deleted_at IS NULL", companyID).
+		Take(&row).Error
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return "", "", nil
+		}
+		return "", "", helper.TranslateDBError(err)
+	}
+	return row.Email, row.CommercialName, nil
+}
+
 func (r *PostgresRepository) ListCompanyApprovalLogs(ctx context.Context, companyID uint64, offset int, limit int) ([]CompanyApprovalLogItem, int64, error) {
 	baseQuery := r.db.WithContext(ctx).
 		Table("company_approval_logs").

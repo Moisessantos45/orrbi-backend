@@ -151,6 +151,26 @@ func (r *PostgresRepository) GetOfferStateByID(ctx context.Context, offerID uint
 	}, nil
 }
 
+func (r *PostgresRepository) GetOfferNotificationContact(ctx context.Context, offerID uint64) (string, string, error) {
+	var row struct {
+		Email string `gorm:"column:email"`
+		Title string `gorm:"column:title"`
+	}
+	err := r.db.WithContext(ctx).
+		Table("job_offers").
+		Select("auths.email, job_offers.title").
+		Joins("JOIN auths ON auths.id = job_offers.auth_id").
+		Where("job_offers.id = ? AND job_offers.deleted_at IS NULL", offerID).
+		Take(&row).Error
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return "", "", nil
+		}
+		return "", "", helper.TranslateDBError(err)
+	}
+	return row.Email, row.Title, nil
+}
+
 func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause string, args ...any) (*JobOfferDetailResponse, error) {
 	var detail JobOfferDetailResponse
 

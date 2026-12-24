@@ -12,6 +12,7 @@ import (
 	"orrbi/internal/shared/embeddings"
 	"orrbi/internal/shared/helper"
 	"orrbi/internal/shared/middleware"
+	"orrbi/internal/shared/utils"
 	"os"
 	"os/signal"
 	"strings"
@@ -62,6 +63,8 @@ func main() {
 		fmt.Println("Error initializing embeddings worker pool:", err)
 		return
 	}
+
+	utils.InitMailer(2)
 
 	go func() {
 		defer func() {
@@ -214,6 +217,7 @@ func main() {
 	}
 
 	embeddings.Shutdown(10 * time.Second)
+	utils.ShutdownMailer(10 * time.Second)
 
 	if config.Rdb != nil {
 		if err := config.Rdb.Close(); err != nil {

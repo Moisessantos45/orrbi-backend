@@ -89,6 +89,20 @@ type DayPassPaymentConfirmedData struct {
 	VisitDate         string
 }
 
+type StatusNotificationData struct {
+	Title         string
+	RecipientName string
+	Message       string
+	StatusLabel   string
+	Notes         string
+}
+
+func (r *EmailRenderer) RenderStatusNotification(data StatusNotificationData) (string, error) {
+	var body bytes.Buffer
+	err := r.templates.ExecuteTemplate(&body, "status_notification.html", data)
+	return body.String(), err
+}
+
 func (r *EmailRenderer) RenderPasswordReset(data PasswordResetData) (string, error) {
 	var body bytes.Buffer
 	err := r.templates.ExecuteTemplate(&body, "password_reset.html", data)

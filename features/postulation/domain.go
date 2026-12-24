@@ -158,6 +158,7 @@ type Repository interface {
 	GetStatusIDByName(ctx context.Context, name string) (uint64, error)
 	ExistsByAuthAndOffer(ctx context.Context, authID uint64, offerID uint64) (bool, error)
 	GetStateByID(ctx context.Context, postulationID uint64) (*PostulationStateSnapshot, error)
+	GetNotificationContact(ctx context.Context, postulationID uint64) (string, string, string, error)
 	GetByID(ctx context.Context, postulationID uint64) (*PostulationDetailResponse, error)
 	Create(ctx context.Context, postulation *models.Postulation) error
 	UpsertApplyInteraction(ctx context.Context, interaction *models.JobInteraction) error

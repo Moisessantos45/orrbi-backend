@@ -260,6 +260,7 @@ type Repository interface {
 	GetStatusIDByName(ctx context.Context, name string) (uint64, error)
 	GetModalityNameByID(ctx context.Context, modalityID uint64) (string, error)
 	GetOfferStateByID(ctx context.Context, offerID uint64) (*OfferStateSnapshot, error)
+	GetOfferNotificationContact(ctx context.Context, offerID uint64) (string, string, error)
 	GetByID(ctx context.Context, offerID uint64) (*JobOfferDetailResponse, error)
 	ListPublic(ctx context.Context, filter PublicFilter, offset int, limit int) ([]JobOfferListItem, int64, error)
 	ListByCompanyID(ctx context.Context, companyID uint64, statusID uint64, search string, offset int, limit int) ([]JobOfferListItem, int64, error)

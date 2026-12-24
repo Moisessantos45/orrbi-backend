@@ -6,6 +6,7 @@ import (
 	"math"
 	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
+	"orrbi/internal/shared/templates"
 	"orrbi/internal/shared/utils"
 	"strings"
 )
@@ -520,6 +521,16 @@ func (uc *UseCase) Review(ctx context.Context, actorAuthID uint64, offerID uint6
 
 	if targetStatus == StatusJobOfferPublished {
 		uc.enqueueEmbedding(ctx, offerID)
+	}
+
+	if email, title, err := uc.repo.GetOfferNotificationContact(ctx, offerID); err == nil && email != "" {
+		utils.NotifyStatusChange(email, "Actualización de estatus de tu vacante en Orrbi", templates.StatusNotificationData{
+			Title:         "Revisión de vacante",
+			RecipientName: title,
+			Message:       "El equipo universitario ha actualizado el estatus de tu vacante.",
+			StatusLabel:   targetStatus,
+			Notes:         comment,
+		})
 	}
 
 	return nil

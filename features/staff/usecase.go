@@ -9,6 +9,7 @@ import (
 	"math"
 	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
+	"orrbi/internal/shared/templates"
 	"orrbi/internal/shared/utils"
 	"strings"
 	"time"
@@ -490,6 +491,16 @@ func (uc *UseCase) ReviewCompany(ctx context.Context, actorAuthID uint64, compan
 				_ = uc.rd.Del(ctx, fmt.Sprintf("company_profile_%d", memberAuthID)).Err()
 			}
 		}
+	}
+
+	if email, name, err := uc.repo.GetCompanyNotificationContact(ctx, companyID); err == nil && email != "" {
+		utils.NotifyStatusChange(email, "Actualización de estatus de tu empresa en Orrbi", templates.StatusNotificationData{
+			Title:         "Revisión de empresa",
+			RecipientName: name,
+			Message:       "El equipo universitario ha actualizado el estatus de revisión de tu empresa.",
+			StatusLabel:   targetStatus,
+			Notes:         comment,
+		})
 	}
 
 	return nil

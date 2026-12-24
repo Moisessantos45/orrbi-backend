@@ -194,6 +194,33 @@ func (r *PostgresRepository) GetStateByID(ctx context.Context, postulationID uin
 	}, nil
 }
 
+func (r *PostgresRepository) GetNotificationContact(ctx context.Context, postulationID uint64) (string, string, string, error) {
+	var row struct {
+		Email         string `gorm:"column:email"`
+		CandidateName string `gorm:"column:candidate_name"`
+		OfferTitle    string `gorm:"column:offer_title"`
+	}
+	err := r.db.WithContext(ctx).
+		Table("postulations").
+		Select(`
+			auths.email,
+			TRIM(CONCAT(COALESCE(cp.first_name, ''), ' ', COALESCE(cp.last_name, ''))) AS candidate_name,
+			job_offers.title AS offer_title
+		`).
+		Joins("JOIN auths ON auths.id = postulations.auth_id").
+		Joins("LEFT JOIN candidate_profiles cp ON cp.auth_id = postulations.auth_id AND cp.deleted_at IS NULL").
+		Joins("JOIN job_offers ON job_offers.id = postulations.job_offer_id").
+		Where("postulations.id = ? AND postulations.deleted_at IS NULL", postulationID).
+		Take(&row).Error
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return "", "", "", nil
+		}
+		return "", "", "", helper.TranslateDBError(err)
+	}
+	return row.Email, row.CandidateName, row.OfferTitle, nil
+}
+
 func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause string, args ...any) (*PostulationDetailResponse, error) {
 	var detail PostulationDetailResponse
 

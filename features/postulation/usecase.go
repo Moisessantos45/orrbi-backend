@@ -6,6 +6,7 @@ import (
 	"math"
 	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
+	"orrbi/internal/shared/templates"
 	"orrbi/internal/shared/utils"
 	"strings"
 	"time"
@@ -313,5 +314,23 @@ func (uc *UseCase) ReviewPostulation(ctx context.Context, recruiterAuthID uint64
 		updates["reject_reason"] = rejectReason
 	}
 
-	return uc.repo.UpdateStatus(ctx, postulationID, updates)
+	if err := uc.repo.UpdateStatus(ctx, postulationID, updates); err != nil {
+		return err
+	}
+
+	if email, name, offerTitle, err := uc.repo.GetNotificationContact(ctx, postulationID); err == nil && email != "" {
+		recipient := name
+		if recipient == "" {
+			recipient = email
+		}
+		utils.NotifyStatusChange(email, "Actualización en tu postulación: "+offerTitle, templates.StatusNotificationData{
+			Title:         "Actualización de postulación",
+			RecipientName: recipient,
+			Message:       "La empresa ha actualizado el estatus de tu postulación para la vacante " + offerTitle + ".",
+			StatusLabel:   targetStatus,
+			Notes:         rejectReason,
+		})
+	}
+
+	return nil
 }

@@ -180,6 +180,7 @@ type Repository interface {
 	GetCompanyCurrentStatus(ctx context.Context, companyID uint64) (uint64, error)
 	UpdateCompanyReview(ctx context.Context, companyID uint64, statusCompanyID uint64, reviewedByID uint64, reviewNotes string) error
 	GetCompanyMemberAuthIDs(ctx context.Context, companyID uint64) ([]uint64, error)
+	GetCompanyNotificationContact(ctx context.Context, companyID uint64) (string, string, error)
 	ListCompanyApprovalLogs(ctx context.Context, companyID uint64, offset int, limit int) ([]CompanyApprovalLogItem, int64, error)
 }
 
