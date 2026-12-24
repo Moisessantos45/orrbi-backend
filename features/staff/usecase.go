@@ -427,6 +427,34 @@ func (uc *UseCase) ListCompanies(ctx context.Context, actorAuthID uint64, status
 	}, nil
 }
 
+func (uc *UseCase) GetCompanyByID(ctx context.Context, actorAuthID uint64, companyID uint64) (*CompanyDetailResponse, error) {
+	if actorAuthID == 0 || companyID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	actorRole, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
+	if err != nil {
+		return nil, err
+	}
+	if !IsAnyStaffRole(actorRole) {
+		return nil, errorsx.Forbidden("No tienes permisos para consultar empresas")
+	}
+
+	detail, err := uc.repo.GetCompanyByID(ctx, companyID)
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil {
+		return nil, errorsx.NotFound("Empresa no encontrada")
+	}
+
+	if detail.LogoSlug != "" {
+		detail.LogoURL = utils.BuildEvidenceURL(detail.LogoSlug)
+	}
+
+	return detail, nil
+}
+
 func (uc *UseCase) ReviewCompany(ctx context.Context, actorAuthID uint64, companyID uint64, input ReviewCompanyInput) error {
 	if actorAuthID == 0 || companyID == 0 {
 		return errorsx.BadRequest("Parámetros inválidos")

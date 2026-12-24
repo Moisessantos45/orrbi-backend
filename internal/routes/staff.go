@@ -19,6 +19,7 @@ func StaffRoutes(rg *gin.RouterGroup) {
 		staffGroup.POST("/avatar", h.UploadAvatar)
 
 		staffGroup.GET("/companies", h.ListCompanies)
+		staffGroup.GET("/companies/:id", h.GetCompanyByID)
 		staffGroup.POST("/companies", h.RegisterCompany)
 		staffGroup.PATCH("/companies/:id/review", h.ReviewCompany)
 		staffGroup.GET("/companies/:id/approval-logs", h.ListCompanyApprovalLogs)

@@ -240,6 +240,32 @@ func (h *Handler) ListCompanies(c *gin.Context) {
 	})
 }
 
+func (h *Handler) GetCompanyByID(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	companyID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || companyID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de empresa inválido"))
+		return
+	}
+
+	detail, err := h.s.GetCompanyByID(c.Request.Context(), actorAuthID, companyID)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Empresa obtenida exitosamente",
+		"data":    detail,
+		"success": true,
+	})
+}
+
 func (h *Handler) ReviewCompany(c *gin.Context) {
 	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
 	if err != nil {

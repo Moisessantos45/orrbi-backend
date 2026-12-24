@@ -137,6 +137,48 @@ type PaginatedCompanies struct {
 	Paginate models.Pagination `json:"paginate"`
 }
 
+type CompanyDetailResponse struct {
+	ID                   uint64     `json:"id"`
+	CreatedByID          uint64     `json:"created_by_id"`
+	CreatedByEmail       string     `json:"created_by_email,omitempty"`
+	StatusRaw            []byte     `json:"-"`
+	Status               *NamedItem `json:"status,omitempty" gorm:"-"`
+	ReviewedByID         *uint64    `json:"reviewed_by_id,omitempty"`
+	ReviewedByName       string     `json:"reviewed_by_name,omitempty"`
+	ReviewedAt           *time.Time `json:"reviewed_at,omitempty"`
+	ReviewNotes          string     `json:"review_notes,omitempty"`
+	CommercialName       string     `json:"commercial_name"`
+	LegalName            string     `json:"legal_name"`
+	TaxID                *string    `json:"tax_id,omitempty"`
+	Description          string     `json:"description,omitempty"`
+	Phone                string     `json:"phone,omitempty"`
+	Email                string     `json:"email,omitempty"`
+	Website              string     `json:"website,omitempty"`
+	LogoSlug             string     `json:"-"`
+	LogoURL              string     `json:"logo_url,omitempty" gorm:"-"`
+	CountryID            *uint64    `json:"country_id,omitempty"`
+	CountryName          string     `json:"country_name,omitempty"`
+	StateID              *uint64    `json:"state_id,omitempty"`
+	StateName            string     `json:"state_name,omitempty"`
+	CityID               *uint64    `json:"city_id,omitempty"`
+	CityName             string     `json:"city_name,omitempty"`
+	Street               string     `json:"street,omitempty"`
+	ExternalNumber       string     `json:"external_number,omitempty"`
+	Sector               string     `json:"sector,omitempty"`
+	TypeOrganization     string     `json:"type_organization,omitempty"`
+	Mission              string     `json:"mission,omitempty"`
+	Vision               string     `json:"vision,omitempty"`
+	LinkedinURL          string     `json:"linkedin_url,omitempty"`
+	ResponsibleFirstName string     `json:"responsible_first_name,omitempty"`
+	ResponsibleLastName  string     `json:"responsible_last_name,omitempty"`
+	ResponsiblePhone     string     `json:"responsible_phone,omitempty"`
+	ResponsibleEmail     string     `json:"responsible_email,omitempty"`
+	ResponsiblePosition  string     `json:"responsible_position,omitempty"`
+	ResponsibleLinkedin  string     `json:"responsible_linkedin,omitempty"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+}
+
 type ReviewCompanyInput struct {
 	StatusName string `json:"status_name" binding:"required"`
 	Comment    string `json:"comment"`
@@ -177,6 +219,7 @@ type Repository interface {
 	CreateCompanyMember(ctx context.Context, member *models.CompanyMember) error
 	CreateCompanyApprovalLog(ctx context.Context, logEntry *models.CompanyApprovalLog) error
 	ListCompanies(ctx context.Context, statusID uint64, search string, offset int, limit int) ([]CompanyListItem, int64, error)
+	GetCompanyByID(ctx context.Context, companyID uint64) (*CompanyDetailResponse, error)
 	GetCompanyCurrentStatus(ctx context.Context, companyID uint64) (uint64, error)
 	UpdateCompanyReview(ctx context.Context, companyID uint64, statusCompanyID uint64, reviewedByID uint64, reviewNotes string) error
 	GetCompanyMemberAuthIDs(ctx context.Context, companyID uint64) ([]uint64, error)
@@ -193,6 +236,7 @@ type Service interface {
 	UpdateUserStatus(ctx context.Context, actorAuthID uint64, targetAuthID uint64, statusName string) error
 	RegisterCompany(ctx context.Context, actorAuthID uint64, input RegisterCompanyByStaffInput) (*RegisteredCompanyResponse, error)
 	ListCompanies(ctx context.Context, actorAuthID uint64, statusID uint64, search string, page int, pageSize int) (*PaginatedCompanies, error)
+	GetCompanyByID(ctx context.Context, actorAuthID uint64, companyID uint64) (*CompanyDetailResponse, error)
 	ReviewCompany(ctx context.Context, actorAuthID uint64, companyID uint64, input ReviewCompanyInput) error
 	ListCompanyApprovalLogs(ctx context.Context, actorAuthID uint64, companyID uint64, page int, pageSize int) (*PaginatedApprovalLogs, error)
 }

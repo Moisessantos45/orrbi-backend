@@ -346,6 +346,83 @@ func (r *PostgresRepository) ListCompanies(ctx context.Context, statusID uint64,
 	return items, totalCount, nil
 }
 
+func (r *PostgresRepository) GetCompanyByID(ctx context.Context, companyID uint64) (*CompanyDetailResponse, error) {
+	var detail CompanyDetailResponse
+
+	err := r.db.WithContext(ctx).
+		Table("companies").
+		Select(`
+			companies.id,
+			companies.created_by_id,
+			COALESCE(creator_auth.email, '') AS created_by_email,
+			(
+				SELECT jsonb_build_object('id', sc.id, 'name', sc.name)
+				FROM status_companies sc
+				WHERE sc.id = companies.status_company_id
+				LIMIT 1
+			) AS status_raw,
+			companies.reviewed_by_id,
+			COALESCE(NULLIF(TRIM(CONCAT(COALESCE(reviewer_sp.first_name, ''), ' ', COALESCE(reviewer_sp.last_name, ''))), ''), reviewer_auth.email, '') AS reviewed_by_name,
+			companies.reviewed_at,
+			COALESCE(companies.review_notes, '') AS review_notes,
+			companies.commercial_name,
+			companies.legal_name,
+			companies.tax_id,
+			COALESCE(companies.description, '') AS description,
+			COALESCE(companies.phone, '') AS phone,
+			COALESCE(companies.email, '') AS email,
+			COALESCE(companies.website, '') AS website,
+			COALESCE(logo_files.slug, '') AS logo_slug,
+			companies.country_id,
+			COALESCE(countries.name, '') AS country_name,
+			companies.state_id,
+			COALESCE(states.name, '') AS state_name,
+			companies.city_id,
+			COALESCE(cities.name, '') AS city_name,
+			COALESCE(companies.street, '') AS street,
+			COALESCE(companies.external_number, '') AS external_number,
+			COALESCE(companies.sector, '') AS sector,
+			COALESCE(companies.type_organization, '') AS type_organization,
+			COALESCE(companies.mission, '') AS mission,
+			COALESCE(companies.vision, '') AS vision,
+			COALESCE(companies.linkedin_url, '') AS linkedin_url,
+			COALESCE(companies.responsible_first_name, '') AS responsible_first_name,
+			COALESCE(companies.responsible_last_name, '') AS responsible_last_name,
+			COALESCE(companies.responsible_phone, '') AS responsible_phone,
+			COALESCE(companies.responsible_email, '') AS responsible_email,
+			COALESCE(companies.responsible_position, '') AS responsible_position,
+			COALESCE(companies.responsible_linkedin, '') AS responsible_linkedin,
+			companies.created_at,
+			companies.updated_at
+		`).
+		Joins("LEFT JOIN auths AS creator_auth ON creator_auth.id = companies.created_by_id").
+		Joins("LEFT JOIN auths AS reviewer_auth ON reviewer_auth.id = companies.reviewed_by_id").
+		Joins("LEFT JOIN staff_profiles AS reviewer_sp ON reviewer_sp.auth_id = companies.reviewed_by_id AND reviewer_sp.deleted_at IS NULL").
+		Joins("LEFT JOIN files AS logo_files ON logo_files.id = companies.logo_id").
+		Joins("LEFT JOIN countries ON countries.id = companies.country_id").
+		Joins("LEFT JOIN states ON states.id = companies.state_id").
+		Joins("LEFT JOIN cities ON cities.id = companies.city_id").
+		Where("companies.deleted_at IS NULL AND companies.id = ?", companyID).
+		Find(&detail).Error
+
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	if detail.ID == 0 {
+		return nil, nil
+	}
+
+	if len(detail.StatusRaw) > 0 && string(detail.StatusRaw) != "null" {
+		var status NamedItem
+		if err := json.Unmarshal(detail.StatusRaw, &status); err != nil {
+			return nil, err
+		}
+		detail.Status = &status
+	}
+
+	return &detail, nil
+}
+
 func (r *PostgresRepository) GetCompanyCurrentStatus(ctx context.Context, companyID uint64) (uint64, error) {
 	var statusID uint64
 	err := r.db.WithContext(ctx).
