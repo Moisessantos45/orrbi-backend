@@ -7,6 +7,7 @@ import (
 	"orrbi/features/candidate"
 	"orrbi/features/catalog"
 	"orrbi/features/company"
+	cvbuilder "orrbi/features/cv_builder"
 	joboffer "orrbi/features/job_offer"
 	"orrbi/features/match"
 	"orrbi/features/postulation"
@@ -26,6 +27,7 @@ var (
 	candidateUc candidate.Service
 	catalogUc   catalog.Service
 	companyUc     company.Service
+	cvBuilderUc   cvbuilder.Service
 	jobOfferUc    joboffer.Service
 	matchUc       match.Service
 	postulationUc postulation.Service
@@ -53,6 +55,9 @@ func Init() {
 
 	compRp := company.NewPostgresRepository(db.DB)
 	companyUc = company.NewUseCase(compRp, rd)
+
+	cvRp := cvbuilder.NewPostgresRepository(db.DB)
+	cvBuilderUc = cvbuilder.NewUseCase(cvRp, rd)
 
 	joRp := joboffer.NewPostgresRepository(db.DB)
 	jobOfferUc = joboffer.NewUseCase(joRp, embeddings.DefaultQueue)

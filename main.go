@@ -59,7 +59,7 @@ func main() {
 		return
 	}
 
-	if err := embeddings.Init(context.Background(), config.Rdb, db.DB, 2); err != nil {
+	if err := embeddings.Init(context.Background(), config.Rdb, db.DB, 1); err != nil {
 		fmt.Println("Error initializing embeddings worker pool:", err)
 		return
 	}
@@ -157,6 +157,7 @@ func main() {
 		routes.CatalogRoutes(api)
 		routes.CandidateRoutes(api)
 		routes.CompanyRoutes(api)
+		routes.CVRoutes(api)
 		routes.JobOfferRoutes(api)
 		routes.MatchRoutes(api)
 		routes.PostulationRoutes(api)
