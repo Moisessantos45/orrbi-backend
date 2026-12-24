@@ -108,7 +108,7 @@ func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause st
 					'graduation_year', ap.graduation_year
 				)
 				FROM academic_profiles ap
-				JOIN campuses c ON c.id = ap.campus_id
+				JOIN campus c ON c.id = ap.campus_id
 				JOIN faculties f ON f.id = ap.faculty_id
 				JOIN careers cr ON cr.id = ap.career_id
 				WHERE ap.candidate_profile_id = candidate_profiles.id

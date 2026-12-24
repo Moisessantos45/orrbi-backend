@@ -235,7 +235,7 @@ func (uc *UseCase) SetCityActive(ctx context.Context, id uint64, active bool) er
 }
 
 func (uc *UseCase) ListCampuses(ctx context.Context, includeInactive bool) ([]CatalogItem, error) {
-	return uc.listSimpleCached(ctx, "campuses", includeInactive)
+	return uc.listSimpleCached(ctx, "campus", includeInactive)
 }
 
 func (uc *UseCase) CreateCampus(ctx context.Context, input CreateNameInput) (*CatalogItem, error) {
@@ -246,7 +246,7 @@ func (uc *UseCase) CreateCampus(ctx context.Context, input CreateNameInput) (*Ca
 	if err := uc.repo.CreateCampus(ctx, entity); err != nil {
 		return nil, err
 	}
-	uc.invalidatePrefix(ctx, "catalog:campuses:")
+	uc.invalidatePrefix(ctx, "catalog:campus:")
 	return &CatalogItem{ID: entity.ID, Name: entity.Name, Active: entity.Active}, nil
 }
 
@@ -258,10 +258,10 @@ func (uc *UseCase) UpdateCampus(ctx context.Context, id uint64, input UpdateName
 	if err != nil {
 		return err
 	}
-	if err := uc.repo.UpdateByID(ctx, "campuses", id, map[string]any{"name": name}); err != nil {
+	if err := uc.repo.UpdateByID(ctx, "campus", id, map[string]any{"name": name}); err != nil {
 		return err
 	}
-	uc.invalidatePrefix(ctx, "catalog:campuses:")
+	uc.invalidatePrefix(ctx, "catalog:campus:")
 	return nil
 }
 
@@ -269,10 +269,10 @@ func (uc *UseCase) SetCampusActive(ctx context.Context, id uint64, active bool) 
 	if id == 0 {
 		return errorsx.BadRequest("ID inválido")
 	}
-	if err := uc.repo.SetActiveByID(ctx, "campuses", id, active); err != nil {
+	if err := uc.repo.SetActiveByID(ctx, "campus", id, active); err != nil {
 		return err
 	}
-	uc.invalidatePrefix(ctx, "catalog:campuses:")
+	uc.invalidatePrefix(ctx, "catalog:campus:")
 	return nil
 }
 

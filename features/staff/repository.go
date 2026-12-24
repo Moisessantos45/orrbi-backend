@@ -133,7 +133,7 @@ const staffDetailSelectSQL = `
 	) AS position_raw,
 	(
 		SELECT jsonb_build_object('id', c.id, 'name', c.name)
-		FROM campuses c
+		FROM campus c
 		WHERE c.id = staff_profiles.campus_id
 		LIMIT 1
 	) AS campus_raw,

@@ -21,12 +21,12 @@ func InitializeDatabase() error {
 	log.Println("Running in development mode, performing database migration")
 
 	// Habilitar extensiones de PostgreSQL antes de migrar tablas con columnas geography/vector
-	if err := DB.Exec("CREATE EXTENSION IF NOT EXISTS postgis").Error; err != nil {
-		return fmt.Errorf("error enabling postgis extension: %v", err)
-	}
-	if err := DB.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
-		return fmt.Errorf("error enabling pgvector extension: %v", err)
-	}
+	// if err := DB.Exec("CREATE EXTENSION IF NOT EXISTS postgis").Error; err != nil {
+	// 	return fmt.Errorf("error enabling postgis extension: %v", err)
+	// }
+	// if err := DB.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
+	// 	return fmt.Errorf("error enabling pgvector extension: %v", err)
+	// }
 
 	// Migrar el resto de los modelos (incluye los lookup que ya existen, se saltan)
 	if err := DB.AutoMigrate(models.Models...); err != nil {
