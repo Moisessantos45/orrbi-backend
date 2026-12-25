@@ -17,4 +17,11 @@ func MatchRoutes(rg *gin.RouterGroup) {
 		protected.GET("/feed", h.GetFeed)
 		protected.GET("/saved", h.GetSavedOffers)
 	}
+
+	offerMatch := rg.Group("/job-offers")
+	offerMatch.Use(authMiddleware())
+	offerMatch.Use(idempotencyMiddleware())
+	{
+		offerMatch.GET("/:id/suggested-candidates", h.GetSuggestedCandidates)
+	}
 }

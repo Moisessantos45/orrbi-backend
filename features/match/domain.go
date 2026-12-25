@@ -18,6 +18,7 @@ const (
 	ActionApply   = "apply"
 
 	StatusJobOfferPublished = "publicada"
+	StatusUserEnabled       = "habilitado"
 
 	weightApply   = 0.30
 	weightSave    = 0.20
@@ -95,6 +96,50 @@ type PaginatedSavedOffers struct {
 	Paginate models.Pagination   `json:"paginate"`
 }
 
+type OfferAudienceSnapshot struct {
+	ID           uint64
+	CompanyID    uint64
+	ForStudents  bool
+	ForGraduates bool
+	ForExternals bool
+}
+
+type SuggestedCandidateSkill struct {
+	SkillID   uint64 `json:"skill_id"`
+	SkillName string `json:"skill_name"`
+	Level     uint8  `json:"level"`
+}
+
+type SuggestedCandidateItem struct {
+	AuthID                 uint64                    `json:"auth_id"`
+	FirstName              string                    `json:"first_name"`
+	LastName               string                    `json:"last_name"`
+	CandidateType          string                    `json:"candidate_type"`
+	Description            string                    `json:"description,omitempty"`
+	LinkedinURL            string                    `json:"linkedin_url,omitempty"`
+	AvatarSlug             string                    `json:"-"`
+	AvatarURL              string                    `json:"avatar_url,omitempty" gorm:"-"`
+	CurriculumVitaeSlug    string                    `json:"-" gorm:"column:cv_slug"`
+	CurriculumVitaeURL     string                    `json:"curriculum_vitae_url,omitempty" gorm:"-"`
+	CareerName             string                    `json:"career_name,omitempty"`
+	FacultyName            string                    `json:"faculty_name,omitempty"`
+	Semester               *uint8                    `json:"semester,omitempty"`
+	GraduationYear         *uint16                   `json:"graduation_year,omitempty"`
+	MatchedSkillsRaw       []byte                    `json:"-"`
+	MatchedSkills          []SuggestedCandidateSkill `json:"matched_skills" gorm:"-"`
+	VectorScore            float64                   `json:"vector_score"`
+	SkillsScore            float64                   `json:"skills_score"`
+	LanguageScore          float64                   `json:"language_score"`
+	MatchScore             float64                   `json:"match_score"`
+	MandatorySkillsMatched int                       `json:"mandatory_skills_matched"`
+	MandatorySkillsTotal   int                       `json:"mandatory_skills_total"`
+}
+
+type PaginatedSuggestedCandidates struct {
+	Data     []SuggestedCandidateItem `json:"data"`
+	Paginate models.Pagination        `json:"paginate"`
+}
+
 type Repository interface {
 	GetCandidateTypeByAuthID(ctx context.Context, authID uint64) (string, error)
 	JobOfferExists(ctx context.Context, jobOfferID uint64) (bool, error)
@@ -104,12 +149,16 @@ type Repository interface {
 	UpsertCandidateInterestVector(ctx context.Context, authID uint64, vec pgvector.Vector) error
 	GetFeed(ctx context.Context, authID uint64, candidateType string, filter FeedFilter, offset int, limit int) ([]FeedJobOfferItem, int64, error)
 	ListSavedOffers(ctx context.Context, authID uint64, offset int, limit int) ([]SavedJobOfferItem, int64, error)
+	GetCompanyIDByMemberAuthID(ctx context.Context, authID uint64) (uint64, error)
+	GetOfferAudienceByID(ctx context.Context, jobOfferID uint64) (*OfferAudienceSnapshot, error)
+	GetSuggestedCandidates(ctx context.Context, offer OfferAudienceSnapshot, offset int, limit int) ([]SuggestedCandidateItem, int64, error)
 }
 
 type Service interface {
 	RecordInteraction(ctx context.Context, authID uint64, input RecordInteractionInput) error
 	GetFeed(ctx context.Context, authID uint64, filter FeedFilter) (*PaginatedFeed, error)
 	GetSavedOffers(ctx context.Context, authID uint64, page int, pageSize int) (*PaginatedSavedOffers, error)
+	GetSuggestedCandidates(ctx context.Context, recruiterAuthID uint64, jobOfferID uint64, page int, pageSize int) (*PaginatedSuggestedCandidates, error)
 }
 
 func NormalizeAction(raw string) (string, error) {

@@ -18,6 +18,9 @@ const (
 
 	StatusJobOfferPublished = "publicada"
 	InteractionActionApply  = "apply"
+
+	SortRecent = "recent"
+	SortMatch  = "match"
 )
 
 type ApplyInput struct {
@@ -114,9 +117,15 @@ type OfferApplicantItem struct {
 	CoverLetter         string     `json:"cover_letter,omitempty"`
 	RejectReason        string     `json:"reject_reason,omitempty"`
 	Rating              *int       `json:"rating,omitempty"`
-	AcceptedAt          *time.Time `json:"accepted_at,omitempty"`
-	RejectedAt          *time.Time `json:"rejected_at,omitempty"`
-	CreatedAt           time.Time  `json:"created_at"`
+	AcceptedAt             *time.Time `json:"accepted_at,omitempty"`
+	RejectedAt             *time.Time `json:"rejected_at,omitempty"`
+	CreatedAt              time.Time  `json:"created_at"`
+	VectorScore            float64    `json:"vector_score"`
+	SkillsScore            float64    `json:"skills_score"`
+	LanguageScore          float64    `json:"language_score"`
+	MatchScore             float64    `json:"match_score"`
+	MandatorySkillsMatched int        `json:"mandatory_skills_matched"`
+	MandatorySkillsTotal   int        `json:"mandatory_skills_total"`
 }
 
 type PaginatedOfferApplicants struct {
@@ -164,15 +173,26 @@ type Repository interface {
 	UpsertApplyInteraction(ctx context.Context, interaction *models.JobInteraction) error
 	UpdateStatus(ctx context.Context, postulationID uint64, data map[string]any) error
 	ListByAuthID(ctx context.Context, authID uint64, statusID uint64, offset int, limit int) ([]MyPostulationItem, int64, error)
-	ListByOfferID(ctx context.Context, offerID uint64, statusID uint64, search string, offset int, limit int) ([]OfferApplicantItem, int64, error)
+	ListByOfferID(ctx context.Context, offerID uint64, statusID uint64, search string, sortBy string, offset int, limit int) ([]OfferApplicantItem, int64, error)
 }
 
 type Service interface {
 	Apply(ctx context.Context, authID uint64, input ApplyInput) (*PostulationDetailResponse, error)
 	GetMyPostulations(ctx context.Context, authID uint64, statusID uint64, page int, pageSize int) (*PaginatedMyPostulations, error)
 	Withdraw(ctx context.Context, authID uint64, postulationID uint64) error
-	GetOfferPostulations(ctx context.Context, recruiterAuthID uint64, offerID uint64, statusID uint64, search string, page int, pageSize int) (*PaginatedOfferApplicants, error)
+	GetOfferPostulations(ctx context.Context, recruiterAuthID uint64, offerID uint64, statusID uint64, search string, sortBy string, page int, pageSize int) (*PaginatedOfferApplicants, error)
 	ReviewPostulation(ctx context.Context, recruiterAuthID uint64, postulationID uint64, input ReviewPostulationInput) error
+}
+
+func NormalizeApplicantSort(raw string) (string, error) {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if s == "" || s == SortRecent {
+		return SortRecent, nil
+	}
+	if s == SortMatch {
+		return SortMatch, nil
+	}
+	return "", errorsx.BadRequest("Parámetro 'sort' inválido; permitidos: recent, match")
 }
 
 func IsCandidateEligibleForOffer(candidateType string, offer OfferApplySnapshot) bool {

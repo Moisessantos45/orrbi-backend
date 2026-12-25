@@ -2,6 +2,7 @@ package match
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
@@ -313,6 +314,199 @@ func (r *PostgresRepository) ListSavedOffers(ctx context.Context, authID uint64,
 		Limit(limit).
 		Find(&items).Error; err != nil {
 		return nil, 0, helper.TranslateDBError(err)
+	}
+
+	return items, totalCount, nil
+}
+
+func (r *PostgresRepository) GetCompanyIDByMemberAuthID(ctx context.Context, authID uint64) (uint64, error) {
+	var companyID uint64
+	err := r.db.WithContext(ctx).
+		Table("company_members").
+		Select("company_members.company_id").
+		Joins("JOIN companies ON companies.id = company_members.company_id AND companies.deleted_at IS NULL").
+		Where("company_members.auth_id = ? AND company_members.active = ? AND company_members.deleted_at IS NULL", authID, true).
+		Take(&companyID).Error
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return 0, nil
+		}
+		return 0, helper.TranslateDBError(err)
+	}
+	return companyID, nil
+}
+
+func (r *PostgresRepository) GetOfferAudienceByID(ctx context.Context, jobOfferID uint64) (*OfferAudienceSnapshot, error) {
+	var snap OfferAudienceSnapshot
+	err := r.db.WithContext(ctx).
+		Table("job_offers").
+		Select("id, company_id, for_students, for_graduates, for_externals").
+		Where("id = ? AND deleted_at IS NULL", jobOfferID).
+		Find(&snap).Error
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	if snap.ID == 0 {
+		return nil, nil
+	}
+	return &snap, nil
+}
+
+func (r *PostgresRepository) GetSuggestedCandidates(ctx context.Context, offer OfferAudienceSnapshot, offset int, limit int) ([]SuggestedCandidateItem, int64, error) {
+	allowedTypes := make([]string, 0, 3)
+	if offer.ForStudents {
+		allowedTypes = append(allowedTypes, "student")
+	}
+	if offer.ForGraduates {
+		allowedTypes = append(allowedTypes, "graduate")
+	}
+	if offer.ForExternals {
+		allowedTypes = append(allowedTypes, "external")
+	}
+	if len(allowedTypes) == 0 {
+		return []SuggestedCandidateItem{}, 0, nil
+	}
+
+	baseQuery := r.db.WithContext(ctx).
+		Table("candidate_profiles cp").
+		Joins("JOIN auths a ON a.id = cp.auth_id AND a.deleted_at IS NULL").
+		Joins("JOIN status_users su ON su.id = a.status_user_id AND su.name = ?", StatusUserEnabled).
+		Where("cp.deleted_at IS NULL").
+		Where("cp.candidate_type IN ?", allowedTypes).
+		Where(`NOT EXISTS (
+			SELECT 1 FROM postulations p
+			WHERE p.auth_id = cp.auth_id
+			  AND p.job_offer_id = ?
+			  AND p.deleted_at IS NULL
+		)`, offer.ID).
+		Where(`NOT EXISTS (
+			SELECT 1 FROM job_interactions ji
+			WHERE ji.auth_id = cp.auth_id
+			  AND ji.job_offer_id = ?
+			  AND ji.action = 'dismiss'
+		)`, offer.ID)
+
+	var totalCount int64
+	countSession := baseQuery.Session(&gorm.Session{})
+	dataSession := baseQuery.Session(&gorm.Session{})
+
+	if err := countSession.Count(&totalCount).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	if totalCount == 0 {
+		return []SuggestedCandidateItem{}, 0, nil
+	}
+
+	vectorExpr := `
+		CASE
+			WHEN COALESCE(cm.base_vector, cm.interest_vector) IS NOT NULL AND jov.embedding IS NOT NULL
+			THEN GREATEST(0.0, LEAST(1.0, 1.0 - (jov.embedding <=> COALESCE(cm.base_vector, cm.interest_vector))))
+			ELSE 0.5
+		END
+	`
+
+	skillsExpr := `
+		COALESCE(
+			(
+				SELECT CASE
+					WHEN SUM(CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END) = 0 THEN 0.5
+					ELSE SUM(CASE WHEN us.id IS NOT NULL THEN (CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END) ELSE 0.0 END)
+						/ SUM(CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END)
+				END
+				FROM job_offer_skills jos
+				LEFT JOIN user_skills us ON us.skill_id = jos.skill_id AND us.auth_id = cp.auth_id
+				WHERE jos.job_offer_id = ?
+			),
+			0.5
+		)
+	`
+
+	languageExpr := `
+		COALESCE(
+			(
+				SELECT CASE
+					WHEN COUNT(*) = 0 THEN 1.0
+					ELSE COUNT(CASE WHEN ul.level_rank >= jol.min_level_rank THEN 1 END)::float / COUNT(*)::float
+				END
+				FROM job_offer_languages jol
+				LEFT JOIN user_languages ul ON ul.language_id = jol.language_id AND ul.auth_id = cp.auth_id
+				WHERE jol.job_offer_id = ?
+			),
+			1.0
+		)
+	`
+
+	selectSQL := `
+		cp.auth_id,
+		cp.first_name,
+		cp.last_name,
+		cp.candidate_type,
+		COALESCE(cp.description, '') AS description,
+		COALESCE(cp.linkedin_url, '') AS linkedin_url,
+		COALESCE(avatar_files.slug, '') AS avatar_slug,
+		COALESCE(cv_files.slug, '') AS cv_slug,
+		COALESCE(cr.name, '') AS career_name,
+		COALESCE(f.name, '') AS faculty_name,
+		ap.semester,
+		ap.graduation_year,
+		COALESCE(
+			(
+				SELECT jsonb_agg(
+					jsonb_build_object(
+						'skill_id', s.id,
+						'skill_name', s.name,
+						'level', us.level
+					)
+					ORDER BY jos.is_mandatory DESC, us.level DESC, s.name ASC
+				)
+				FROM job_offer_skills jos
+				JOIN user_skills us ON us.skill_id = jos.skill_id AND us.auth_id = cp.auth_id
+				JOIN skills s ON s.id = us.skill_id
+				WHERE jos.job_offer_id = ?
+			),
+			'[]'::jsonb
+		) AS matched_skills_raw,
+		ROUND((` + vectorExpr + `)::numeric, 4)::float8 AS vector_score,
+		ROUND((` + skillsExpr + `)::numeric, 4)::float8 AS skills_score,
+		ROUND((` + languageExpr + `)::numeric, 4)::float8 AS language_score,
+		ROUND((0.50 * (` + vectorExpr + `) + 0.35 * (` + skillsExpr + `) + 0.15 * (` + languageExpr + `))::numeric, 4)::float8 AS match_score,
+		(
+			SELECT COUNT(*)
+			FROM job_offer_skills jos
+			JOIN user_skills us ON us.skill_id = jos.skill_id AND us.auth_id = cp.auth_id
+			WHERE jos.job_offer_id = ? AND jos.is_mandatory = true
+		) AS mandatory_skills_matched,
+		(
+			SELECT COUNT(*)
+			FROM job_offer_skills jos
+			WHERE jos.job_offer_id = ? AND jos.is_mandatory = true
+		) AS mandatory_skills_total
+	`
+
+	var items []SuggestedCandidateItem
+	if err := dataSession.Select(selectSQL, offer.ID, offer.ID, offer.ID, offer.ID, offer.ID, offer.ID, offer.ID).
+		Joins("LEFT JOIN files AS avatar_files ON avatar_files.id = cp.avatar_id").
+		Joins("LEFT JOIN files AS cv_files ON cv_files.id = cp.curriculum_vitae_id").
+		Joins("LEFT JOIN academic_profiles ap ON ap.candidate_profile_id = cp.id AND ap.deleted_at IS NULL").
+		Joins("LEFT JOIN careers cr ON cr.id = ap.career_id").
+		Joins("LEFT JOIN faculties f ON f.id = ap.faculty_id").
+		Joins("LEFT JOIN candidate_matches cm ON cm.auth_id = cp.auth_id").
+		Joins("LEFT JOIN job_offer_vectors jov ON jov.job_offer_id = ?", offer.ID).
+		Order("match_score DESC, cp.updated_at DESC, cp.auth_id DESC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+
+	for i := range items {
+		if len(items[i].MatchedSkillsRaw) > 0 && string(items[i].MatchedSkillsRaw) != "null" {
+			if err := json.Unmarshal(items[i].MatchedSkillsRaw, &items[i].MatchedSkills); err != nil {
+				return nil, 0, err
+			}
+		} else {
+			items[i].MatchedSkills = []SuggestedCandidateSkill{}
+		}
 	}
 
 	return items, totalCount, nil

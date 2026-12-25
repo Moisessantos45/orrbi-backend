@@ -185,9 +185,14 @@ func (uc *UseCase) Withdraw(ctx context.Context, authID uint64, postulationID ui
 	})
 }
 
-func (uc *UseCase) GetOfferPostulations(ctx context.Context, recruiterAuthID uint64, offerID uint64, statusID uint64, search string, page int, pageSize int) (*PaginatedOfferApplicants, error) {
+func (uc *UseCase) GetOfferPostulations(ctx context.Context, recruiterAuthID uint64, offerID uint64, statusID uint64, search string, sortBy string, page int, pageSize int) (*PaginatedOfferApplicants, error) {
 	if recruiterAuthID == 0 || offerID == 0 {
 		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	normalizedSort, err := NormalizeApplicantSort(sortBy)
+	if err != nil {
+		return nil, err
 	}
 
 	recruiterCompanyID, err := uc.repo.GetCompanyIDByMemberAuthID(ctx, recruiterAuthID)
@@ -217,7 +222,7 @@ func (uc *UseCase) GetOfferPostulations(ctx context.Context, recruiterAuthID uin
 	}
 
 	offset := (page - 1) * pageSize
-	items, total, err := uc.repo.ListByOfferID(ctx, offerID, statusID, search, offset, pageSize)
+	items, total, err := uc.repo.ListByOfferID(ctx, offerID, statusID, search, normalizedSort, offset, pageSize)
 	if err != nil {
 		return nil, err
 	}

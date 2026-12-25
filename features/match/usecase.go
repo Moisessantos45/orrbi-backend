@@ -152,3 +152,65 @@ func (uc *UseCase) GetSavedOffers(ctx context.Context, authID uint64, page int, 
 		},
 	}, nil
 }
+
+func (uc *UseCase) GetSuggestedCandidates(ctx context.Context, recruiterAuthID uint64, jobOfferID uint64, page int, pageSize int) (*PaginatedSuggestedCandidates, error) {
+	if recruiterAuthID == 0 || jobOfferID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	recruiterCompanyID, err := uc.repo.GetCompanyIDByMemberAuthID(ctx, recruiterAuthID)
+	if err != nil {
+		return nil, err
+	}
+	if recruiterCompanyID == 0 {
+		return nil, errorsx.Forbidden("Debes pertenecer a una empresa para consultar candidatos sugeridos")
+	}
+
+	offer, err := uc.repo.GetOfferAudienceByID(ctx, jobOfferID)
+	if err != nil {
+		return nil, err
+	}
+	if offer == nil {
+		return nil, errorsx.NotFound("Vacante no encontrada")
+	}
+	if offer.CompanyID != recruiterCompanyID {
+		return nil, errorsx.Forbidden("No tienes permisos sobre esta vacante")
+	}
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+
+	offset := (page - 1) * pageSize
+	items, total, err := uc.repo.GetSuggestedCandidates(ctx, *offer, offset, pageSize)
+	if err != nil {
+		return nil, err
+	}
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	for i := range items {
+		if items[i].AvatarSlug != "" {
+			items[i].AvatarURL = utils.BuildEvidenceURL(items[i].AvatarSlug)
+		}
+		if items[i].CurriculumVitaeSlug != "" {
+			items[i].CurriculumVitaeURL = utils.BuildEvidenceURL(items[i].CurriculumVitaeSlug)
+		}
+	}
+
+	return &PaginatedSuggestedCandidates{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages,
+		},
+	}, nil
+}

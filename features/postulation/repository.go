@@ -394,7 +394,7 @@ func (r *PostgresRepository) ListByAuthID(ctx context.Context, authID uint64, st
 	return items, totalCount, nil
 }
 
-func (r *PostgresRepository) ListByOfferID(ctx context.Context, offerID uint64, statusID uint64, search string, offset int, limit int) ([]OfferApplicantItem, int64, error) {
+func (r *PostgresRepository) ListByOfferID(ctx context.Context, offerID uint64, statusID uint64, search string, sortBy string, offset int, limit int) ([]OfferApplicantItem, int64, error) {
 	baseQuery := r.db.WithContext(ctx).
 		Table("postulations").
 		Joins("JOIN auths ON auths.id = postulations.auth_id").
@@ -420,6 +420,50 @@ func (r *PostgresRepository) ListByOfferID(ctx context.Context, offerID uint64, 
 		return []OfferApplicantItem{}, 0, nil
 	}
 
+	vectorExpr := `
+		CASE
+			WHEN COALESCE(cm.base_vector, cm.interest_vector) IS NOT NULL AND jov.embedding IS NOT NULL
+			THEN GREATEST(0.0, LEAST(1.0, 1.0 - (jov.embedding <=> COALESCE(cm.base_vector, cm.interest_vector))))
+			ELSE 0.5
+		END
+	`
+
+	skillsExpr := `
+		COALESCE(
+			(
+				SELECT CASE
+					WHEN SUM(CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END) = 0 THEN 0.5
+					ELSE SUM(CASE WHEN us.id IS NOT NULL THEN (CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END) ELSE 0.0 END)
+						/ SUM(CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END)
+				END
+				FROM job_offer_skills jos
+				LEFT JOIN user_skills us ON us.skill_id = jos.skill_id AND us.auth_id = postulations.auth_id
+				WHERE jos.job_offer_id = postulations.job_offer_id
+			),
+			0.5
+		)
+	`
+
+	languageExpr := `
+		COALESCE(
+			(
+				SELECT CASE
+					WHEN COUNT(*) = 0 THEN 1.0
+					ELSE COUNT(CASE WHEN ul.level_rank >= jol.min_level_rank THEN 1 END)::float / COUNT(*)::float
+				END
+				FROM job_offer_languages jol
+				LEFT JOIN user_languages ul ON ul.language_id = jol.language_id AND ul.auth_id = postulations.auth_id
+				WHERE jol.job_offer_id = postulations.job_offer_id
+			),
+			1.0
+		)
+	`
+
+	orderClause := "postulations.created_at DESC, postulations.id DESC"
+	if sortBy == SortMatch {
+		orderClause = "match_score DESC, postulations.created_at DESC, postulations.id DESC"
+	}
+
 	var items []OfferApplicantItem
 	if err := dataSession.Select(`
 		postulations.id,
@@ -437,12 +481,29 @@ func (r *PostgresRepository) ListByOfferID(ctx context.Context, offerID uint64, 
 		postulations.rating,
 		postulations.accepted_at,
 		postulations.rejected_at,
-		postulations.created_at
+		postulations.created_at,
+		ROUND((` + vectorExpr + `)::numeric, 4)::float8 AS vector_score,
+		ROUND((` + skillsExpr + `)::numeric, 4)::float8 AS skills_score,
+		ROUND((` + languageExpr + `)::numeric, 4)::float8 AS language_score,
+		ROUND((0.50 * (` + vectorExpr + `) + 0.35 * (` + skillsExpr + `) + 0.15 * (` + languageExpr + `))::numeric, 4)::float8 AS match_score,
+		(
+			SELECT COUNT(*)
+			FROM job_offer_skills jos
+			JOIN user_skills us ON us.skill_id = jos.skill_id AND us.auth_id = postulations.auth_id
+			WHERE jos.job_offer_id = postulations.job_offer_id AND jos.is_mandatory = true
+		) AS mandatory_skills_matched,
+		(
+			SELECT COUNT(*)
+			FROM job_offer_skills jos
+			WHERE jos.job_offer_id = postulations.job_offer_id AND jos.is_mandatory = true
+		) AS mandatory_skills_total
 	`).
 		Joins("LEFT JOIN files AS avatar_files ON avatar_files.id = cp.avatar_id").
 		Joins("LEFT JOIN files AS cv_files ON cv_files.id = postulations.curriculum_vitae_id").
 		Joins("JOIN status_postulations ON status_postulations.id = postulations.status_postulation_id").
-		Order("postulations.created_at DESC, postulations.id DESC").
+		Joins("LEFT JOIN candidate_matches cm ON cm.auth_id = postulations.auth_id").
+		Joins("LEFT JOIN job_offer_vectors jov ON jov.job_offer_id = postulations.job_offer_id").
+		Order(orderClause).
 		Offset(offset).
 		Limit(limit).
 		Find(&items).Error; err != nil {

@@ -118,3 +118,36 @@ func (h *Handler) GetSavedOffers(c *gin.Context) {
 		"success":  true,
 	})
 }
+
+func (h *Handler) GetSuggestedCandidates(c *gin.Context) {
+	_, recruiterAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	jobOfferID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || jobOfferID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de vacante inválido"))
+		return
+	}
+
+	p, err := utils.ParsePagination(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	result, err := h.s.GetSuggestedCandidates(c.Request.Context(), recruiterAuthID, jobOfferID, p.Page, p.PageSize)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":  "Candidatos sugeridos obtenidos exitosamente",
+		"data":     result.Data,
+		"paginate": result.Paginate,
+		"success":  true,
+	})
+}

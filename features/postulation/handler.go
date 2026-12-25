@@ -112,7 +112,7 @@ func (h *Handler) GetOfferPostulations(c *gin.Context) {
 		return
 	}
 
-	result, err := h.s.GetOfferPostulations(c.Request.Context(), recruiterAuthID, offerID, q.StatusID, q.Query, q.Page, q.PageSize)
+	result, err := h.s.GetOfferPostulations(c.Request.Context(), recruiterAuthID, offerID, q.StatusID, q.Query, c.Query("sort"), q.Page, q.PageSize)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
