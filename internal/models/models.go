@@ -470,6 +470,7 @@ type Postulation struct {
 	ReviewedByID        *uint64    `json:"reviewed_by_id,omitempty" gorm:"index"` // reclutador de la empresa que revisó la postulación
 	CurriculumVitaeID   *uint64    `json:"curriculum_vitae_id,omitempty" gorm:"index"`
 	CoverLetter         string     `json:"cover_letter" gorm:"type:text"`
+	ReviewNotes         string     `json:"review_notes" gorm:"type:text"`
 	RejectReason        string     `json:"reject_reason" gorm:"type:text"`
 	Rating              *int       `json:"rating,omitempty" gorm:"type:smallint"`
 	AcceptedAt          *time.Time `json:"accepted_at" gorm:"type:timestamp"`
@@ -479,11 +480,28 @@ type Postulation struct {
 	UpdatedAt time.Time      `json:"updated_at" gorm:"autoUpdateTime"`
 	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
 
-	Auth              Auth              `json:"-" gorm:"foreignKey:AuthID"`
-	ReviewedBy        *Auth             `json:"-" gorm:"foreignKey:ReviewedByID"`
-	JobOffer          JobOffer          `json:"-" gorm:"foreignKey:JobOfferID"`
-	StatusPostulation StatusPostulation `json:"-" gorm:"foreignKey:StatusPostulationID"`
-	CurriculumVitae   *File             `json:"-" gorm:"foreignKey:CurriculumVitaeID"`
+	Auth              Auth                   `json:"-" gorm:"foreignKey:AuthID"`
+	ReviewedBy        *Auth                  `json:"-" gorm:"foreignKey:ReviewedByID"`
+	JobOffer          JobOffer               `json:"-" gorm:"foreignKey:JobOfferID"`
+	StatusPostulation StatusPostulation      `json:"-" gorm:"foreignKey:StatusPostulationID"`
+	CurriculumVitae   *File                  `json:"-" gorm:"foreignKey:CurriculumVitaeID"`
+	StatusLogs        []PostulationStatusLog `json:"-" gorm:"foreignKey:PostulationID"`
+}
+
+type PostulationStatusLog struct {
+	ID            uint64  `json:"id" gorm:"primaryKey"`
+	PostulationID uint64  `json:"postulation_id" gorm:"not null;index"`
+	FromStatusID  *uint64 `json:"from_status_id,omitempty" gorm:"index"`
+	ToStatusID    uint64  `json:"to_status_id" gorm:"not null;index"`
+	ReviewedByID  uint64  `json:"reviewed_by_id" gorm:"not null;index"`
+	Comment       string  `json:"comment" gorm:"type:text"`
+
+	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
+
+	Postulation Postulation        `json:"-" gorm:"foreignKey:PostulationID"`
+	FromStatus  *StatusPostulation `json:"-" gorm:"foreignKey:FromStatusID"`
+	ToStatus    StatusPostulation  `json:"-" gorm:"foreignKey:ToStatusID"`
+	ReviewedBy  Auth               `json:"-" gorm:"foreignKey:ReviewedByID"`
 }
 
 type Skill struct {
@@ -597,4 +615,5 @@ var Models = []any{
 	&JobInteraction{},
 	&StatusPostulation{},
 	&Postulation{},
+	&PostulationStatusLog{},
 }

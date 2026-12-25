@@ -154,3 +154,36 @@ func (h *Handler) ReviewPostulation(c *gin.Context) {
 		"success": true,
 	})
 }
+
+func (h *Handler) GetStatusLogs(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	postulationID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || postulationID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de postulación inválido"))
+		return
+	}
+
+	p, err := utils.ParsePagination(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	result, err := h.s.GetStatusLogs(c.Request.Context(), actorAuthID, postulationID, p.Page, p.PageSize)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":  "Historial de seguimiento obtenido exitosamente",
+		"data":     result.Data,
+		"paginate": result.Paginate,
+		"success":  true,
+	})
+}

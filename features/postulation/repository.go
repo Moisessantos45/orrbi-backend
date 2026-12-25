@@ -267,6 +267,7 @@ func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause st
 			) AS candidate_raw,
 			COALESCE(cv_files.slug, '') AS cv_slug,
 			postulations.cover_letter,
+			postulations.review_notes,
 			postulations.reject_reason,
 			postulations.rating,
 			postulations.accepted_at,
@@ -344,6 +345,49 @@ func (r *PostgresRepository) UpdateStatus(ctx context.Context, postulationID uin
 	return nil
 }
 
+func (r *PostgresRepository) CreateStatusLog(ctx context.Context, entry *models.PostulationStatusLog) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(entry).Error)
+}
+
+func (r *PostgresRepository) ListStatusLogs(ctx context.Context, postulationID uint64, offset int, limit int) ([]PostulationStatusLogItem, int64, error) {
+	baseQuery := r.db.WithContext(ctx).
+		Table("postulation_status_logs").
+		Where("postulation_status_logs.postulation_id = ?", postulationID)
+
+	var totalCount int64
+	countSession := baseQuery.Session(&gorm.Session{})
+	dataSession := baseQuery.Session(&gorm.Session{})
+
+	if err := countSession.Count(&totalCount).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	if totalCount == 0 {
+		return []PostulationStatusLogItem{}, 0, nil
+	}
+
+	var items []PostulationStatusLogItem
+	if err := dataSession.Select(`
+		postulation_status_logs.id,
+		postulation_status_logs.postulation_id,
+		COALESCE(from_status.name, '') AS from_status_name,
+		to_status.name AS to_status_name,
+		reviewer.email AS reviewed_by_email,
+		postulation_status_logs.comment,
+		postulation_status_logs.created_at
+	`).
+		Joins("LEFT JOIN status_postulations AS from_status ON from_status.id = postulation_status_logs.from_status_id").
+		Joins("JOIN status_postulations AS to_status ON to_status.id = postulation_status_logs.to_status_id").
+		Joins("JOIN auths AS reviewer ON reviewer.id = postulation_status_logs.reviewed_by_id").
+		Order("postulation_status_logs.created_at DESC, postulation_status_logs.id DESC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+
+	return items, totalCount, nil
+}
+
 func (r *PostgresRepository) ListByAuthID(ctx context.Context, authID uint64, statusID uint64, offset int, limit int) ([]MyPostulationItem, int64, error) {
 	baseQuery := r.db.WithContext(ctx).
 		Table("postulations").
@@ -374,6 +418,7 @@ func (r *PostgresRepository) ListByAuthID(ctx context.Context, authID uint64, st
 		COALESCE(logo_files.slug, '') AS company_logo_slug,
 		postulations.status_postulation_id AS status_id,
 		status_postulations.name AS status_name,
+		postulations.review_notes,
 		postulations.reject_reason,
 		postulations.rating,
 		postulations.accepted_at,
@@ -477,6 +522,7 @@ func (r *PostgresRepository) ListByOfferID(ctx context.Context, offerID uint64, 
 		postulations.status_postulation_id AS status_id,
 		status_postulations.name AS status_name,
 		postulations.cover_letter,
+		postulations.review_notes,
 		postulations.reject_reason,
 		postulations.rating,
 		postulations.accepted_at,

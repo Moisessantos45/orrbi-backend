@@ -17,6 +17,7 @@ func PostulationRoutes(rg *gin.RouterGroup) {
 		protected.GET("/me", h.GetMyPostulations)
 		protected.PATCH("/:id/withdraw", h.Withdraw)
 		protected.PATCH("/:id/status", h.ReviewPostulation)
+		protected.GET("/:id/status-logs", h.GetStatusLogs)
 	}
 
 	offerApplicants := rg.Group("/job-offers")

@@ -284,9 +284,18 @@ func (uc *UseCase) ReviewPostulation(ctx context.Context, recruiterAuthID uint64
 		return errorsx.BadRequest("Estatus inválido; permitidos: en_revision, entrevista, aceptada, rechazada")
 	}
 
+	reviewNotes := strings.TrimSpace(input.ReviewNotes)
 	rejectReason := strings.TrimSpace(input.RejectReason)
-	if targetStatus == StatusRejected && rejectReason == "" {
-		return errorsx.BadRequest("El motivo de rechazo es obligatorio al rechazar una postulación")
+	if reviewNotes == "" && rejectReason != "" {
+		reviewNotes = rejectReason
+	}
+	if targetStatus == StatusRejected {
+		if rejectReason == "" {
+			rejectReason = reviewNotes
+		}
+		if rejectReason == "" {
+			return errorsx.BadRequest("El motivo de rechazo o nota de feedback es obligatorio al rechazar una postulación")
+		}
 	}
 
 	if err := ValidateRating(input.Rating); err != nil {
@@ -302,6 +311,7 @@ func (uc *UseCase) ReviewPostulation(ctx context.Context, recruiterAuthID uint64
 	updates := map[string]any{
 		"status_postulation_id": toStatusID,
 		"reviewed_by_id":        recruiterAuthID,
+		"review_notes":          reviewNotes,
 	}
 
 	if input.Rating != nil {
@@ -319,7 +329,19 @@ func (uc *UseCase) ReviewPostulation(ctx context.Context, recruiterAuthID uint64
 		updates["reject_reason"] = rejectReason
 	}
 
-	if err := uc.repo.UpdateStatus(ctx, postulationID, updates); err != nil {
+	fromStatusID := state.StatusID
+	logEntry, err := NewPostulationStatusLog(postulationID, &fromStatusID, toStatusID, recruiterAuthID, reviewNotes)
+	if err != nil {
+		return err
+	}
+
+	err = uc.repo.WithTransaction(func(txRepo Repository) error {
+		if err := txRepo.UpdateStatus(ctx, postulationID, updates); err != nil {
+			return err
+		}
+		return txRepo.CreateStatusLog(ctx, logEntry)
+	})
+	if err != nil {
 		return err
 	}
 
@@ -333,9 +355,61 @@ func (uc *UseCase) ReviewPostulation(ctx context.Context, recruiterAuthID uint64
 			RecipientName: recipient,
 			Message:       "La empresa ha actualizado el estatus de tu postulación para la vacante " + offerTitle + ".",
 			StatusLabel:   targetStatus,
-			Notes:         rejectReason,
+			Notes:         reviewNotes,
 		})
 	}
 
 	return nil
+}
+
+func (uc *UseCase) GetStatusLogs(ctx context.Context, actorAuthID uint64, postulationID uint64, page int, pageSize int) (*PaginatedStatusLogs, error) {
+	if actorAuthID == 0 || postulationID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	state, err := uc.repo.GetStateByID(ctx, postulationID)
+	if err != nil {
+		return nil, err
+	}
+	if state == nil {
+		return nil, errorsx.NotFound("Postulación no encontrada")
+	}
+
+	if state.AuthID != actorAuthID {
+		recruiterCompanyID, err := uc.repo.GetCompanyIDByMemberAuthID(ctx, actorAuthID)
+		if err != nil {
+			return nil, err
+		}
+		if recruiterCompanyID == 0 || recruiterCompanyID != state.CompanyID {
+			return nil, errorsx.Forbidden("No tienes permisos para ver el seguimiento de esta postulación")
+		}
+	}
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+
+	offset := (page - 1) * pageSize
+	items, total, err := uc.repo.ListStatusLogs(ctx, postulationID, offset, pageSize)
+	if err != nil {
+		return nil, err
+	}
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	return &PaginatedStatusLogs{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages,
+		},
+	}, nil
 }

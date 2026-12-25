@@ -30,6 +30,7 @@ type ApplyInput struct {
 
 type ReviewPostulationInput struct {
 	StatusName   string `json:"status_name" binding:"required"`
+	ReviewNotes  string `json:"review_notes"`
 	RejectReason string `json:"reject_reason"`
 	Rating       *int   `json:"rating,omitempty"`
 }
@@ -71,6 +72,7 @@ type PostulationDetailResponse struct {
 	CurriculumVitaeSlug string            `json:"-" gorm:"column:cv_slug"`
 	CurriculumVitaeURL  string            `json:"curriculum_vitae_url,omitempty" gorm:"-"`
 	CoverLetter         string            `json:"cover_letter,omitempty"`
+	ReviewNotes         string            `json:"review_notes,omitempty"`
 	RejectReason        string            `json:"reject_reason,omitempty"`
 	Rating              *int              `json:"rating,omitempty"`
 	AcceptedAt          *time.Time        `json:"accepted_at,omitempty"`
@@ -89,6 +91,7 @@ type MyPostulationItem struct {
 	CompanyLogoURL  string     `json:"company_logo_url,omitempty" gorm:"-"`
 	StatusID        uint64     `json:"status_id"`
 	StatusName      string     `json:"status_name"`
+	ReviewNotes     string     `json:"review_notes,omitempty"`
 	RejectReason    string     `json:"reject_reason,omitempty"`
 	Rating          *int       `json:"rating,omitempty"`
 	AcceptedAt      *time.Time `json:"accepted_at,omitempty"`
@@ -114,8 +117,9 @@ type OfferApplicantItem struct {
 	CurriculumVitaeURL  string     `json:"curriculum_vitae_url,omitempty" gorm:"-"`
 	StatusID            uint64     `json:"status_id"`
 	StatusName          string     `json:"status_name"`
-	CoverLetter         string     `json:"cover_letter,omitempty"`
-	RejectReason        string     `json:"reject_reason,omitempty"`
+	CoverLetter            string     `json:"cover_letter,omitempty"`
+	ReviewNotes            string     `json:"review_notes,omitempty"`
+	RejectReason           string     `json:"reject_reason,omitempty"`
 	Rating              *int       `json:"rating,omitempty"`
 	AcceptedAt             *time.Time `json:"accepted_at,omitempty"`
 	RejectedAt             *time.Time `json:"rejected_at,omitempty"`
@@ -131,6 +135,21 @@ type OfferApplicantItem struct {
 type PaginatedOfferApplicants struct {
 	Data     []OfferApplicantItem `json:"data"`
 	Paginate models.Pagination    `json:"paginate"`
+}
+
+type PostulationStatusLogItem struct {
+	ID              uint64    `json:"id"`
+	PostulationID   uint64    `json:"postulation_id"`
+	FromStatusName  string    `json:"from_status_name,omitempty"`
+	ToStatusName    string    `json:"to_status_name"`
+	ReviewedByEmail string    `json:"reviewed_by_email"`
+	Comment         string    `json:"comment,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+type PaginatedStatusLogs struct {
+	Data     []PostulationStatusLogItem `json:"data"`
+	Paginate models.Pagination          `json:"paginate"`
 }
 
 type CandidateEligibility struct {
@@ -172,6 +191,8 @@ type Repository interface {
 	Create(ctx context.Context, postulation *models.Postulation) error
 	UpsertApplyInteraction(ctx context.Context, interaction *models.JobInteraction) error
 	UpdateStatus(ctx context.Context, postulationID uint64, data map[string]any) error
+	CreateStatusLog(ctx context.Context, entry *models.PostulationStatusLog) error
+	ListStatusLogs(ctx context.Context, postulationID uint64, offset int, limit int) ([]PostulationStatusLogItem, int64, error)
 	ListByAuthID(ctx context.Context, authID uint64, statusID uint64, offset int, limit int) ([]MyPostulationItem, int64, error)
 	ListByOfferID(ctx context.Context, offerID uint64, statusID uint64, search string, sortBy string, offset int, limit int) ([]OfferApplicantItem, int64, error)
 }
@@ -182,6 +203,20 @@ type Service interface {
 	Withdraw(ctx context.Context, authID uint64, postulationID uint64) error
 	GetOfferPostulations(ctx context.Context, recruiterAuthID uint64, offerID uint64, statusID uint64, search string, sortBy string, page int, pageSize int) (*PaginatedOfferApplicants, error)
 	ReviewPostulation(ctx context.Context, recruiterAuthID uint64, postulationID uint64, input ReviewPostulationInput) error
+	GetStatusLogs(ctx context.Context, actorAuthID uint64, postulationID uint64, page int, pageSize int) (*PaginatedStatusLogs, error)
+}
+
+func NewPostulationStatusLog(postulationID uint64, fromStatusID *uint64, toStatusID uint64, reviewedByID uint64, comment string) (*models.PostulationStatusLog, error) {
+	if postulationID == 0 || toStatusID == 0 || reviewedByID == 0 {
+		return nil, errorsx.BadRequest("Datos de seguimiento de postulación inválidos")
+	}
+	return &models.PostulationStatusLog{
+		PostulationID: postulationID,
+		FromStatusID:  fromStatusID,
+		ToStatusID:    toStatusID,
+		ReviewedByID:  reviewedByID,
+		Comment:       strings.TrimSpace(comment),
+	}, nil
 }
 
 func NormalizeApplicantSort(raw string) (string, error) {
