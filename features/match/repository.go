@@ -51,16 +51,21 @@ func (r *PostgresRepository) JobOfferExists(ctx context.Context, jobOfferID uint
 	return count > 0, nil
 }
 
-func (r *PostgresRepository) UpsertInteraction(ctx context.Context, interaction *models.JobInteraction) error {
+func (r *PostgresRepository) UpsertInteraction(ctx context.Context, interaction *models.JobInteraction) (bool, error) {
 	now := time.Now()
-	err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "auth_id"}, {Name: "job_offer_id"}},
-		DoUpdates: clause.Assignments(map[string]any{
-			"action":     interaction.Action,
-			"updated_at": now,
-		}),
-	}).Create(interaction).Error
-	return helper.TranslateDBError(err)
+	res := r.db.WithContext(ctx).Exec(`
+		INSERT INTO job_interactions (auth_id, job_offer_id, action, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (auth_id, job_offer_id) DO UPDATE
+		SET action = EXCLUDED.action, updated_at = EXCLUDED.updated_at
+		WHERE (EXCLUDED.action = 'apply')
+		   OR (EXCLUDED.action IN ('save', 'dismiss') AND job_interactions.action <> 'apply')
+		   OR (EXCLUDED.action = 'view' AND job_interactions.action NOT IN ('save', 'apply'))
+	`, interaction.AuthID, interaction.JobOfferID, interaction.Action, now, now)
+	if res.Error != nil {
+		return false, helper.TranslateDBError(res.Error)
+	}
+	return res.RowsAffected > 0, nil
 }
 
 func (r *PostgresRepository) GetCandidateInterestVector(ctx context.Context, authID uint64) (*pgvector.Vector, error) {

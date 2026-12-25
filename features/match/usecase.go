@@ -33,8 +33,12 @@ func (uc *UseCase) RecordInteraction(ctx context.Context, authID uint64, input R
 		return errorsx.NotFound("Vacante no encontrada")
 	}
 
-	if err := uc.repo.UpsertInteraction(ctx, interaction); err != nil {
+	changed, err := uc.repo.UpsertInteraction(ctx, interaction)
+	if err != nil {
 		return err
+	}
+	if !changed {
+		return nil
 	}
 
 	offerVec, err := uc.repo.GetJobOfferEmbedding(ctx, interaction.JobOfferID)

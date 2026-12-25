@@ -143,7 +143,7 @@ type PaginatedSuggestedCandidates struct {
 type Repository interface {
 	GetCandidateTypeByAuthID(ctx context.Context, authID uint64) (string, error)
 	JobOfferExists(ctx context.Context, jobOfferID uint64) (bool, error)
-	UpsertInteraction(ctx context.Context, interaction *models.JobInteraction) error
+	UpsertInteraction(ctx context.Context, interaction *models.JobInteraction) (bool, error)
 	GetCandidateInterestVector(ctx context.Context, authID uint64) (*pgvector.Vector, error)
 	GetJobOfferEmbedding(ctx context.Context, jobOfferID uint64) (*pgvector.Vector, error)
 	UpsertCandidateInterestVector(ctx context.Context, authID uint64, vec pgvector.Vector) error
