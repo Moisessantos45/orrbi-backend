@@ -100,12 +100,32 @@ func (uc *UseCase) Create(ctx context.Context, authID uint64, input CreateJobOff
 		return nil, err
 	}
 
+	skillsToAssign := input.Skills
+	if len(skillsToAssign) == 0 {
+		catalog, err := uc.repo.ListActiveSkills(ctx)
+		if err == nil && len(catalog) > 0 {
+			suggested := SuggestSkillsFromCatalog(SuggestSkillsInput{
+				Title:          input.Title,
+				Description:    input.Description,
+				SkillsRequired: input.SkillsRequired,
+			}, catalog)
+			skillsToAssign = make([]OfferSkillInput, 0, len(suggested))
+			for _, s := range suggested {
+				mandatory := s.IsMandatory
+				skillsToAssign = append(skillsToAssign, OfferSkillInput{
+					SkillID:     s.SkillID,
+					IsMandatory: &mandatory,
+				})
+			}
+		}
+	}
+
 	err = uc.repo.WithTransaction(func(txRepo Repository) error {
 		if err := txRepo.Create(ctx, offer); err != nil {
 			return err
 		}
 
-		for _, sInput := range input.Skills {
+		for _, sInput := range skillsToAssign {
 			skillEntity, err := NewJobOfferSkill(offer.ID, sInput)
 			if err != nil {
 				return err
@@ -652,4 +672,48 @@ func (uc *UseCase) RemoveLanguage(ctx context.Context, authID uint64, offerID ui
 		return errorsx.BadRequest("ID de idioma inválido")
 	}
 	return uc.repo.DeleteLanguage(ctx, offerID, languageID)
+}
+
+func (uc *UseCase) SuggestSkills(ctx context.Context, input SuggestSkillsInput) ([]SuggestedSkillItem, error) {
+	if strings.TrimSpace(input.Title) == "" && strings.TrimSpace(input.Description) == "" && strings.TrimSpace(input.SkillsRequired) == "" {
+		return nil, errorsx.BadRequest("Debes enviar al menos título, descripción o habilidades requeridas")
+	}
+
+	catalog, err := uc.repo.ListActiveSkills(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return SuggestSkillsFromCatalog(input, catalog), nil
+}
+
+func (uc *UseCase) GetSimilarForStaff(ctx context.Context, actorAuthID uint64, offerID uint64, threshold float64) ([]SimilarJobOfferItem, error) {
+	if actorAuthID == 0 || offerID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	role, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
+	if err != nil {
+		return nil, err
+	}
+	if !IsStaffRole(role) {
+		return nil, errorsx.Forbidden("No tienes permisos para consultar vacantes similares")
+	}
+
+	state, err := uc.repo.GetOfferStateByID(ctx, offerID)
+	if err != nil {
+		return nil, err
+	}
+	if state == nil {
+		return nil, errorsx.NotFound("Vacante no encontrada")
+	}
+
+	if threshold <= 0 {
+		threshold = DefaultSimilarThreshold
+	}
+	if threshold < 0.5 || threshold > 0.99 {
+		return nil, errorsx.BadRequest("El umbral de similitud debe estar entre 0.50 y 0.99")
+	}
+
+	return uc.repo.FindSimilarOffersByCompany(ctx, offerID, state.CompanyID, threshold, DefaultSimilarLimit)
 }

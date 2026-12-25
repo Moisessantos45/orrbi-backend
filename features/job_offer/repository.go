@@ -574,3 +574,48 @@ func (r *PostgresRepository) DeleteLanguage(ctx context.Context, offerID uint64,
 	}
 	return nil
 }
+
+func (r *PostgresRepository) ListActiveSkills(ctx context.Context) ([]ActiveSkillItem, error) {
+	items := make([]ActiveSkillItem, 0)
+	err := r.db.WithContext(ctx).
+		Table("skills").
+		Select("id, name, COALESCE(category, '') AS category").
+		Where("active = ?", true).
+		Order("name ASC").
+		Find(&items).Error
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	return items, nil
+}
+
+func (r *PostgresRepository) FindSimilarOffersByCompany(ctx context.Context, offerID uint64, companyID uint64, threshold float64, limit int) ([]SimilarJobOfferItem, error) {
+	items := make([]SimilarJobOfferItem, 0)
+	err := r.db.WithContext(ctx).
+		Raw(`
+			SELECT
+				jo.id,
+				jo.title,
+				s.name AS status_name,
+				ROUND((1 - (target.embedding <=> other.embedding))::numeric, 4)::float8 AS similarity,
+				jo.publication_date,
+				jo.expiration_date,
+				jo.created_at
+			FROM job_offer_vectors target
+			JOIN job_offer_vectors other ON other.job_offer_id != target.job_offer_id
+			JOIN job_offers jo ON jo.id = other.job_offer_id AND jo.deleted_at IS NULL
+			JOIN status_job_offers s ON s.id = jo.status_job_offer_id
+			WHERE target.job_offer_id = ?
+			  AND target.embedding IS NOT NULL
+			  AND other.embedding IS NOT NULL
+			  AND jo.company_id = ?
+			  AND (1 - (target.embedding <=> other.embedding)) >= ?
+			ORDER BY similarity DESC, jo.id DESC
+			LIMIT ?
+		`, offerID, companyID, threshold, limit).
+		Find(&items).Error
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	return items, nil
+}

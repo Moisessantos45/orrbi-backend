@@ -23,6 +23,7 @@ func JobOfferRoutes(rg *gin.RouterGroup) {
 	companyGroup.Use(idempotencyMiddleware())
 	{
 		companyGroup.GET("/mine", h.ListMine)
+		companyGroup.POST("/suggest-skills", h.SuggestSkills)
 		companyGroup.POST("", h.Create)
 		companyGroup.PATCH("/:id", h.Update)
 		companyGroup.POST("/:id/resubmit", h.Resubmit)
@@ -40,6 +41,7 @@ func JobOfferRoutes(rg *gin.RouterGroup) {
 	staffGroup.Use(idempotencyMiddleware())
 	{
 		staffGroup.GET("", h.ListForStaff)
+		staffGroup.GET("/:id/similar", h.GetSimilarForStaff)
 		staffGroup.PATCH("/:id/review", h.Review)
 		staffGroup.GET("/:id/approval-logs", h.ListApprovalLogsForStaff)
 	}

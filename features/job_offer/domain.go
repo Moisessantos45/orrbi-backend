@@ -5,8 +5,11 @@ import (
 	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -23,6 +26,9 @@ const (
 	RoleAdmin       = "admin"
 	RoleManager     = "manager"
 	RoleCoordinator = "coordinator"
+
+	DefaultSimilarThreshold = 0.92
+	DefaultSimilarLimit     = 5
 )
 
 var timeHHMMRegex = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
@@ -235,6 +241,36 @@ type PaginatedApprovalLogs struct {
 	Paginate models.Pagination `json:"paginate"`
 }
 
+type SuggestSkillsInput struct {
+	Title          string `json:"title"`
+	Description    string `json:"description"`
+	SkillsRequired string `json:"skills_required"`
+}
+
+type ActiveSkillItem struct {
+	ID       uint64
+	Name     string
+	Category string
+}
+
+type SuggestedSkillItem struct {
+	SkillID     uint64 `json:"skill_id"`
+	SkillName   string `json:"skill_name"`
+	Category    string `json:"category"`
+	IsMandatory bool   `json:"is_mandatory"`
+	MatchedIn   string `json:"matched_in"`
+}
+
+type SimilarJobOfferItem struct {
+	ID              uint64    `json:"id"`
+	Title           string    `json:"title"`
+	StatusName      string    `json:"status_name"`
+	Similarity      float64   `json:"similarity"`
+	PublicationDate time.Time `json:"publication_date"`
+	ExpirationDate  time.Time `json:"expiration_date"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
 type CompanyMembership struct {
 	CompanyID         uint64
 	CompanyStatusName string
@@ -276,6 +312,8 @@ type Repository interface {
 	GetLanguagesByOfferID(ctx context.Context, offerID uint64) ([]JobOfferLanguageDetail, error)
 	AddLanguage(ctx context.Context, lang *models.JobOfferLanguage) error
 	DeleteLanguage(ctx context.Context, offerID uint64, languageID uint64) error
+	ListActiveSkills(ctx context.Context) ([]ActiveSkillItem, error)
+	FindSimilarOffersByCompany(ctx context.Context, offerID uint64, companyID uint64, threshold float64, limit int) ([]SimilarJobOfferItem, error)
 }
 
 type Service interface {
@@ -296,6 +334,8 @@ type Service interface {
 	GetLanguages(ctx context.Context, offerID uint64) ([]JobOfferLanguageDetail, error)
 	AddLanguage(ctx context.Context, authID uint64, offerID uint64, input OfferLanguageInput) error
 	RemoveLanguage(ctx context.Context, authID uint64, offerID uint64, languageID uint64) error
+	SuggestSkills(ctx context.Context, input SuggestSkillsInput) ([]SuggestedSkillItem, error)
+	GetSimilarForStaff(ctx context.Context, actorAuthID uint64, offerID uint64, threshold float64) ([]SimilarJobOfferItem, error)
 }
 
 func IsStaffRole(role string) bool {
@@ -616,4 +656,125 @@ func BuildJobOfferUpdateData(input UpdateJobOfferInput) (map[string]any, error) 
 	}
 
 	return data, nil
+}
+
+var diacriticsReplacer = strings.NewReplacer(
+	"á", "a",
+	"é", "e",
+	"í", "i",
+	"ó", "o",
+	"ú", "u",
+	"ü", "u",
+	"ñ", "n",
+)
+
+func NormalizeSkillText(raw string) string {
+	return diacriticsReplacer.Replace(strings.ToLower(strings.TrimSpace(raw)))
+}
+
+func isWordTokenRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
+}
+
+func isSkillBoundaryAfter(r rune) bool {
+	return !isWordTokenRune(r) && r != '+' && r != '#'
+}
+
+func containsSkillTerm(normalizedText string, normalizedSkill string) bool {
+	if normalizedText == "" || normalizedSkill == "" {
+		return false
+	}
+
+	offset := 0
+	for {
+		idx := strings.Index(normalizedText[offset:], normalizedSkill)
+		if idx < 0 {
+			return false
+		}
+		start := offset + idx
+		end := start + len(normalizedSkill)
+
+		leftOK := true
+		if start > 0 {
+			prev, _ := utf8.DecodeLastRuneInString(normalizedText[:start])
+			if isWordTokenRune(prev) {
+				leftOK = false
+			}
+		}
+
+		rightOK := true
+		if end < len(normalizedText) {
+			next, _ := utf8.DecodeRuneInString(normalizedText[end:])
+			if !isSkillBoundaryAfter(next) {
+				rightOK = false
+			}
+		}
+
+		if leftOK && rightOK {
+			return true
+		}
+
+		offset = start + 1
+		if offset >= len(normalizedText) {
+			return false
+		}
+	}
+}
+
+func SuggestSkillsFromCatalog(input SuggestSkillsInput, catalog []ActiveSkillItem) []SuggestedSkillItem {
+	normTitle := NormalizeSkillText(input.Title)
+	normRequired := NormalizeSkillText(input.SkillsRequired)
+	normDesc := NormalizeSkillText(input.Description)
+
+	if normTitle == "" && normRequired == "" && normDesc == "" {
+		return []SuggestedSkillItem{}
+	}
+
+	results := make([]SuggestedSkillItem, 0)
+	seen := make(map[uint64]struct{})
+
+	for _, skill := range catalog {
+		if _, exists := seen[skill.ID]; exists {
+			continue
+		}
+		normSkill := NormalizeSkillText(skill.Name)
+		if normSkill == "" {
+			continue
+		}
+
+		matchedIn := ""
+		isMandatory := false
+
+		switch {
+		case containsSkillTerm(normRequired, normSkill):
+			matchedIn = "skills_required"
+			isMandatory = true
+		case containsSkillTerm(normTitle, normSkill):
+			matchedIn = "title"
+			isMandatory = true
+		case containsSkillTerm(normDesc, normSkill):
+			matchedIn = "description"
+			isMandatory = false
+		}
+
+		if matchedIn != "" {
+			seen[skill.ID] = struct{}{}
+			results = append(results, SuggestedSkillItem{
+				SkillID:     skill.ID,
+				SkillName:   skill.Name,
+				Category:    skill.Category,
+				IsMandatory: isMandatory,
+				MatchedIn:   matchedIn,
+			})
+		}
+	}
+
+	sort.Slice(results, func(i, j int) bool {
+		if results[i].IsMandatory != results[j].IsMandatory {
+			return results[i].IsMandatory
+		}
+		return strings.ToLower(results[i].SkillName) < strings.ToLower(results[j].SkillName)
+	})
+
+	return results
 }

@@ -527,3 +527,58 @@ func (h *Handler) RemoveLanguage(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"message": "Idioma eliminado de la vacante exitosamente", "success": true})
 }
+
+func (h *Handler) SuggestSkills(c *gin.Context) {
+	var req SuggestSkillsInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+
+	items, err := h.s.SuggestSkills(c.Request.Context(), req)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Habilidades sugeridas generadas exitosamente",
+		"data":    items,
+		"success": true,
+	})
+}
+
+func (h *Handler) GetSimilarForStaff(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	offerID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || offerID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de vacante inválido"))
+		return
+	}
+
+	threshold := DefaultSimilarThreshold
+	if raw := c.Query("threshold"); raw != "" {
+		v, err := strconv.ParseFloat(raw, 64)
+		if err != nil {
+			helper.RespondError(c, errorsx.BadRequest("Parámetro 'threshold' inválido"))
+			return
+		}
+		threshold = v
+	}
+
+	items, err := h.s.GetSimilarForStaff(c.Request.Context(), actorAuthID, offerID, threshold)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Vacantes similares obtenidas exitosamente",
+		"data":    items,
+		"success": true,
+	})
+}
