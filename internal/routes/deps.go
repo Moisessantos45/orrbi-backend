@@ -84,6 +84,10 @@ func authMiddleware() gin.HandlerFunc {
 	return middleware.AuthMiddleware(maker, config.Rdb)
 }
 
+func optionalAuthMiddleware() gin.HandlerFunc {
+	return middleware.OptionalAuthMiddleware(maker, config.Rdb)
+}
+
 func preAuthMiddleware() gin.HandlerFunc {
 	return middleware.PreAuthMiddleware(config.Rdb)
 }

@@ -246,6 +246,12 @@ func (r *PostgresRepository) GetFeed(ctx context.Context, authID uint64, candida
 		job_offers.longitude,
 		job_offers.publication_date,
 		job_offers.expiration_date,
+		EXISTS (
+			SELECT 1 FROM job_interactions ji_s
+			WHERE ji_s.auth_id = ?
+			  AND ji_s.job_offer_id = job_offers.id
+			  AND ji_s.action = 'save'
+		) AS is_saved,
 		(` + vectorExpr + `) AS vector_score,
 		(` + skillsExpr + `) AS skills_score,
 		(` + languageExpr + `) AS language_score,
@@ -259,7 +265,7 @@ func (r *PostgresRepository) GetFeed(ctx context.Context, authID uint64, candida
 	`
 
 	var items []FeedJobOfferItem
-	if err := dataSession.Select(selectSQL, authID, authID, authID, authID).
+	if err := dataSession.Select(selectSQL, authID, authID, authID, authID, authID).
 		Joins("JOIN companies ON companies.id = job_offers.company_id").
 		Joins("LEFT JOIN files AS logo_files ON logo_files.id = companies.logo_id").
 		Joins("JOIN job_modalities ON job_modalities.id = job_offers.job_modality_id").

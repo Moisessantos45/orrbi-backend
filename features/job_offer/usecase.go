@@ -153,7 +153,7 @@ func (uc *UseCase) Create(ctx context.Context, authID uint64, input CreateJobOff
 
 	uc.enqueueEmbedding(ctx, offer.ID)
 
-	return uc.GetByID(ctx, offer.ID)
+	return uc.GetByID(ctx, offer.ID, 0)
 }
 
 func (uc *UseCase) Update(ctx context.Context, authID uint64, offerID uint64, input UpdateJobOfferInput) error {
@@ -331,12 +331,12 @@ func (uc *UseCase) Close(ctx context.Context, authID uint64, offerID uint64, inp
 	})
 }
 
-func (uc *UseCase) GetByID(ctx context.Context, offerID uint64) (*JobOfferDetailResponse, error) {
+func (uc *UseCase) GetByID(ctx context.Context, offerID uint64, viewerAuthID uint64) (*JobOfferDetailResponse, error) {
 	if offerID == 0 {
 		return nil, errorsx.BadRequest("ID de vacante inválido")
 	}
 
-	detail, err := uc.repo.GetByID(ctx, offerID)
+	detail, err := uc.repo.GetByID(ctx, offerID, viewerAuthID)
 	if err != nil {
 		return nil, err
 	}

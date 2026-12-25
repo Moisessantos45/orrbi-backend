@@ -113,16 +113,17 @@ type CloseJobOfferInput struct {
 }
 
 type PublicFilter struct {
-	Audience   string
-	ModalityID uint64
-	TypeID     uint64
-	MinSalary  *float64
-	Search     string
-	Latitude   *float64
-	Longitude  *float64
-	RadiusKM   *float64
-	Page       int
-	PageSize   int
+	ViewerAuthID uint64
+	Audience     string
+	ModalityID   uint64
+	TypeID       uint64
+	MinSalary    *float64
+	Search       string
+	Latitude     *float64
+	Longitude    *float64
+	RadiusKM     *float64
+	Page         int
+	PageSize     int
 }
 
 type NamedItem struct {
@@ -169,10 +170,13 @@ type JobOfferDetailResponse struct {
 	Responsibilities string          `json:"responsibilities,omitempty"`
 	SkillsRequired   string          `json:"skills_required,omitempty"`
 	Benefits         string          `json:"benefits,omitempty"`
-	PublicationDate  time.Time       `json:"publication_date"`
-	ExpirationDate   time.Time       `json:"expiration_date"`
-	CreatedAt        time.Time       `json:"created_at"`
-	UpdatedAt        time.Time       `json:"updated_at"`
+	PublicationDate   time.Time `json:"publication_date"`
+	ExpirationDate    time.Time `json:"expiration_date"`
+	IsSaved           bool      `json:"is_saved"`
+	HasApplied        bool      `json:"has_applied"`
+	PostulationStatus string    `json:"postulation_status"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 type JobOfferListItem struct {
@@ -199,9 +203,12 @@ type JobOfferListItem struct {
 	ForExternals    bool      `json:"for_externals"`
 	Latitude        *float64  `json:"latitude,omitempty"`
 	Longitude       *float64  `json:"longitude,omitempty"`
-	PublicationDate time.Time `json:"publication_date"`
-	ExpirationDate  time.Time `json:"expiration_date"`
-	CreatedAt       time.Time `json:"created_at"`
+	PublicationDate   time.Time `json:"publication_date"`
+	ExpirationDate    time.Time `json:"expiration_date"`
+	IsSaved           bool      `json:"is_saved"`
+	HasApplied        bool      `json:"has_applied"`
+	PostulationStatus string    `json:"postulation_status"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 type PaginatedJobOffers struct {
@@ -266,9 +273,12 @@ type SimilarJobOfferItem struct {
 	Title           string    `json:"title"`
 	StatusName      string    `json:"status_name"`
 	Similarity      float64   `json:"similarity"`
-	PublicationDate time.Time `json:"publication_date"`
-	ExpirationDate  time.Time `json:"expiration_date"`
-	CreatedAt       time.Time `json:"created_at"`
+	PublicationDate   time.Time `json:"publication_date"`
+	ExpirationDate    time.Time `json:"expiration_date"`
+	IsSaved           bool      `json:"is_saved"`
+	HasApplied        bool      `json:"has_applied"`
+	PostulationStatus string    `json:"postulation_status"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 type CompanyMembership struct {
@@ -297,7 +307,7 @@ type Repository interface {
 	GetModalityNameByID(ctx context.Context, modalityID uint64) (string, error)
 	GetOfferStateByID(ctx context.Context, offerID uint64) (*OfferStateSnapshot, error)
 	GetOfferNotificationContact(ctx context.Context, offerID uint64) (string, string, error)
-	GetByID(ctx context.Context, offerID uint64) (*JobOfferDetailResponse, error)
+	GetByID(ctx context.Context, offerID uint64, viewerAuthID uint64) (*JobOfferDetailResponse, error)
 	ListPublic(ctx context.Context, filter PublicFilter, offset int, limit int) ([]JobOfferListItem, int64, error)
 	ListByCompanyID(ctx context.Context, companyID uint64, statusID uint64, search string, offset int, limit int) ([]JobOfferListItem, int64, error)
 	ListForStaff(ctx context.Context, statusID uint64, companyID uint64, search string, offset int, limit int) ([]JobOfferListItem, int64, error)
@@ -321,7 +331,7 @@ type Service interface {
 	Update(ctx context.Context, authID uint64, offerID uint64, input UpdateJobOfferInput) error
 	Resubmit(ctx context.Context, authID uint64, offerID uint64, input ResubmitJobOfferInput) error
 	Close(ctx context.Context, authID uint64, offerID uint64, input CloseJobOfferInput) error
-	GetByID(ctx context.Context, offerID uint64) (*JobOfferDetailResponse, error)
+	GetByID(ctx context.Context, offerID uint64, viewerAuthID uint64) (*JobOfferDetailResponse, error)
 	ListPublic(ctx context.Context, filter PublicFilter) (*PaginatedJobOffers, error)
 	ListMine(ctx context.Context, authID uint64, statusID uint64, search string, page int, pageSize int) (*PaginatedJobOffers, error)
 	ListForStaff(ctx context.Context, actorAuthID uint64, statusID uint64, companyID uint64, search string, page int, pageSize int) (*PaginatedJobOffers, error)

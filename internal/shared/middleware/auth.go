@@ -75,6 +75,54 @@ func AuthMiddleware(maker *utils.PasetoMaker, rd *redis.Client) gin.HandlerFunc 
 	}
 }
 
+func OptionalAuthMiddleware(maker *utils.PasetoMaker, rd *redis.Client) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		authHeader := c.GetHeader("Authorization")
+		if len(authHeader) < 7 || !strings.HasPrefix(authHeader, "Bearer ") {
+			c.Next()
+			return
+		}
+
+		token := strings.TrimSpace(authHeader[7:])
+		if token == "" || len(token) < 20 {
+			c.Next()
+			return
+		}
+
+		payload, err := maker.VerifyToken(token)
+		if err != nil {
+			c.Next()
+			return
+		}
+
+		if payload.Purpose != "" && payload.Purpose != utils.TokenPurposeAccess {
+			c.Next()
+			return
+		}
+
+		if rd != nil {
+			ctx, cancel := context.WithTimeout(c.Request.Context(), authRedisTimeout)
+			defer cancel()
+
+			blacklisted, bErr := rd.Exists(ctx, fmt.Sprintf("blacklist:%s", token)).Result()
+			if bErr == nil && blacklisted > 0 {
+				c.Next()
+				return
+			}
+
+			if !validateSessionAccessToken(ctx, rd, payload.UserID, payload.Platform, token) {
+				c.Next()
+				return
+			}
+		}
+
+		c.Set("userID", payload.UserID)
+		c.Set("payload", payload)
+		c.Set("token", token)
+		c.Next()
+	}
+}
+
 func StorageAuthMiddleware(maker *utils.PasetoMaker, rd *redis.Client) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")

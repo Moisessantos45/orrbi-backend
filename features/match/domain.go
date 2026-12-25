@@ -61,6 +61,7 @@ type FeedJobOfferItem struct {
 	Longitude       *float64  `json:"longitude,omitempty"`
 	PublicationDate time.Time `json:"publication_date"`
 	ExpirationDate  time.Time `json:"expiration_date"`
+	IsSaved         bool      `json:"is_saved"`
 	VectorScore     float64   `json:"vector_score"`
 	SkillsScore     float64   `json:"skills_score"`
 	LanguageScore   float64   `json:"language_score"`

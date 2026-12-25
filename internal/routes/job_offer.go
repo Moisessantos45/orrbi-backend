@@ -11,6 +11,7 @@ func JobOfferRoutes(rg *gin.RouterGroup) {
 	h := joboffer.NewHandler(jobOfferUc)
 
 	public := rg.Group("/job-offers")
+	public.Use(optionalAuthMiddleware())
 	{
 		public.GET("", h.ListPublic)
 		public.GET("/:id", h.GetByID)

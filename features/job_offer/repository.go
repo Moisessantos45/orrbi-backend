@@ -171,8 +171,44 @@ func (r *PostgresRepository) GetOfferNotificationContact(ctx context.Context, of
 	return row.Email, row.Title, nil
 }
 
-func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause string, args ...any) (*JobOfferDetailResponse, error) {
+func (r *PostgresRepository) getDetailsWhere(ctx context.Context, viewerAuthID uint64, whereClause string, args ...any) (*JobOfferDetailResponse, error) {
 	var detail JobOfferDetailResponse
+
+	viewerCols := `
+			FALSE AS is_saved,
+			FALSE AS has_applied,
+			'' AS postulation_status,
+	`
+	selectArgs := make([]any, 0, 3)
+	if viewerAuthID > 0 {
+		viewerCols = `
+			EXISTS (
+				SELECT 1 FROM job_interactions ji_s
+				WHERE ji_s.auth_id = ?
+				  AND ji_s.job_offer_id = job_offers.id
+				  AND ji_s.action = 'save'
+			) AS is_saved,
+			EXISTS (
+				SELECT 1 FROM postulations p_v
+				WHERE p_v.auth_id = ?
+				  AND p_v.job_offer_id = job_offers.id
+				  AND p_v.deleted_at IS NULL
+			) AS has_applied,
+			COALESCE(
+				(
+					SELECT sp_v.name
+					FROM postulations p_v
+					JOIN status_postulations sp_v ON sp_v.id = p_v.status_postulation_id
+					WHERE p_v.auth_id = ?
+					  AND p_v.job_offer_id = job_offers.id
+					  AND p_v.deleted_at IS NULL
+					LIMIT 1
+				),
+				''
+			) AS postulation_status,
+		`
+		selectArgs = append(selectArgs, viewerAuthID, viewerAuthID, viewerAuthID)
+	}
 
 	err := r.db.WithContext(ctx).
 		Table("job_offers").
@@ -230,10 +266,10 @@ func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause st
 			job_offers.skills_required,
 			job_offers.benefits,
 			job_offers.publication_date,
-			job_offers.expiration_date,
+			job_offers.expiration_date,`+viewerCols+`
 			job_offers.created_at,
 			job_offers.updated_at
-		`).
+		`, selectArgs...).
 		Where("job_offers.deleted_at IS NULL").
 		Where(whereClause, args...).
 		Find(&detail).Error
@@ -276,11 +312,11 @@ func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause st
 	return &detail, nil
 }
 
-func (r *PostgresRepository) GetByID(ctx context.Context, offerID uint64) (*JobOfferDetailResponse, error) {
-	return r.getDetailsWhere(ctx, "job_offers.id = ?", offerID)
+func (r *PostgresRepository) GetByID(ctx context.Context, offerID uint64, viewerAuthID uint64) (*JobOfferDetailResponse, error) {
+	return r.getDetailsWhere(ctx, viewerAuthID, "job_offers.id = ?", offerID)
 }
 
-func queryJobOfferList(baseQuery *gorm.DB, offset int, limit int) ([]JobOfferListItem, int64, error) {
+func queryJobOfferList(baseQuery *gorm.DB, viewerAuthID uint64, offset int, limit int) ([]JobOfferListItem, int64, error) {
 	var totalCount int64
 	countSession := baseQuery.Session(&gorm.Session{})
 	dataSession := baseQuery.Session(&gorm.Session{})
@@ -290,6 +326,42 @@ func queryJobOfferList(baseQuery *gorm.DB, offset int, limit int) ([]JobOfferLis
 	}
 	if totalCount == 0 {
 		return []JobOfferListItem{}, 0, nil
+	}
+
+	viewerCols := `
+		FALSE AS is_saved,
+		FALSE AS has_applied,
+		'' AS postulation_status,
+	`
+	selectArgs := make([]any, 0, 3)
+	if viewerAuthID > 0 {
+		viewerCols = `
+		EXISTS (
+			SELECT 1 FROM job_interactions ji_s
+			WHERE ji_s.auth_id = ?
+			  AND ji_s.job_offer_id = job_offers.id
+			  AND ji_s.action = 'save'
+		) AS is_saved,
+		EXISTS (
+			SELECT 1 FROM postulations p_v
+			WHERE p_v.auth_id = ?
+			  AND p_v.job_offer_id = job_offers.id
+			  AND p_v.deleted_at IS NULL
+		) AS has_applied,
+		COALESCE(
+			(
+				SELECT sp_v.name
+				FROM postulations p_v
+				JOIN status_postulations sp_v ON sp_v.id = p_v.status_postulation_id
+				WHERE p_v.auth_id = ?
+				  AND p_v.job_offer_id = job_offers.id
+				  AND p_v.deleted_at IS NULL
+				LIMIT 1
+			),
+			''
+		) AS postulation_status,
+		`
+		selectArgs = append(selectArgs, viewerAuthID, viewerAuthID, viewerAuthID)
 	}
 
 	var items []JobOfferListItem
@@ -317,9 +389,9 @@ func queryJobOfferList(baseQuery *gorm.DB, offset int, limit int) ([]JobOfferLis
 		job_offers.latitude,
 		job_offers.longitude,
 		job_offers.publication_date,
-		job_offers.expiration_date,
+		job_offers.expiration_date,`+viewerCols+`
 		job_offers.created_at
-	`).
+	`, selectArgs...).
 		Joins("JOIN companies ON companies.id = job_offers.company_id").
 		Joins("LEFT JOIN files AS logo_files ON logo_files.id = companies.logo_id").
 		Joins("JOIN status_job_offers ON status_job_offers.id = job_offers.status_job_offer_id").
@@ -378,7 +450,7 @@ func (r *PostgresRepository) ListPublic(ctx context.Context, filter PublicFilter
 		)
 	}
 
-	return queryJobOfferList(baseQuery, offset, limit)
+	return queryJobOfferList(baseQuery, filter.ViewerAuthID, offset, limit)
 }
 
 func (r *PostgresRepository) ListByCompanyID(ctx context.Context, companyID uint64, statusID uint64, search string, offset int, limit int) ([]JobOfferListItem, int64, error) {
@@ -394,7 +466,7 @@ func (r *PostgresRepository) ListByCompanyID(ctx context.Context, companyID uint
 		baseQuery = baseQuery.Where("job_offers.title ILIKE ? OR job_offers.description ILIKE ?", like, like)
 	}
 
-	return queryJobOfferList(baseQuery, offset, limit)
+	return queryJobOfferList(baseQuery, 0, offset, limit)
 }
 
 func (r *PostgresRepository) ListForStaff(ctx context.Context, statusID uint64, companyID uint64, search string, offset int, limit int) ([]JobOfferListItem, int64, error) {
@@ -413,7 +485,7 @@ func (r *PostgresRepository) ListForStaff(ctx context.Context, statusID uint64, 
 		baseQuery = baseQuery.Where("job_offers.title ILIKE ? OR job_offers.description ILIKE ?", like, like)
 	}
 
-	return queryJobOfferList(baseQuery, offset, limit)
+	return queryJobOfferList(baseQuery, 0, offset, limit)
 }
 
 func (r *PostgresRepository) Create(ctx context.Context, offer *models.JobOffer) error {

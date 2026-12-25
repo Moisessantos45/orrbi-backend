@@ -141,7 +141,12 @@ func (h *Handler) GetByID(c *gin.Context) {
 		return
 	}
 
-	detail, err := h.s.GetByID(c.Request.Context(), offerID)
+	var viewerAuthID uint64
+	if _, id, err := utils.ExtractedParamsJwt(c); err == nil {
+		viewerAuthID = id
+	}
+
+	detail, err := h.s.GetByID(c.Request.Context(), offerID, viewerAuthID)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
@@ -167,11 +172,17 @@ func (h *Handler) ListPublic(c *gin.Context) {
 		return
 	}
 
+	var viewerAuthID uint64
+	if _, id, err := utils.ExtractedParamsJwt(c); err == nil {
+		viewerAuthID = id
+	}
+
 	filter := PublicFilter{
-		Audience: c.Query("audience"),
-		Search:   search,
-		Page:     p.Page,
-		PageSize: p.PageSize,
+		ViewerAuthID: viewerAuthID,
+		Audience:     c.Query("audience"),
+		Search:       search,
+		Page:         p.Page,
+		PageSize:     p.PageSize,
 	}
 
 	if raw := c.Query("modality_id"); raw != "" {
