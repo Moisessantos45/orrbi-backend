@@ -3,6 +3,7 @@ package routes
 import (
 	"orrbi/config"
 	"orrbi/config/db"
+	"orrbi/features/analytics"
 	"orrbi/features/auth"
 	"orrbi/features/candidate"
 	"orrbi/features/catalog"
@@ -23,6 +24,7 @@ import (
 
 var (
 	maker       *utils.PasetoMaker
+	analyticsUc analytics.Service
 	authUc      auth.Service
 	candidateUc candidate.Service
 	catalogUc   catalog.Service
@@ -43,6 +45,9 @@ func Init() {
 	if frontendURL == "" {
 		frontendURL = "http://localhost:3000"
 	}
+
+	anRp := analytics.NewPostgresRepository(db.DB)
+	analyticsUc = analytics.NewUseCase(anRp, rd)
 
 	aRp := auth.NewPostgresRepository(db.DB)
 	authUc = auth.NewUseCase(aRp, rd, maker, frontendURL)
