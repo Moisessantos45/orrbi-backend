@@ -2,6 +2,7 @@ package match
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
@@ -24,6 +25,11 @@ const (
 	weightSave    = 0.20
 	weightView    = 0.05
 	weightDismiss = -0.15
+
+	DefaultSkillRecLimit      = 10
+	MaxSkillRecLimit          = 30
+	DefaultSkillRecSampleSize = 25
+	MaxSkillRecSampleSize     = 50
 )
 
 type RecordInteractionInput struct {
@@ -144,6 +150,100 @@ type PaginatedSuggestedCandidates struct {
 	Paginate models.Pagination        `json:"paginate"`
 }
 
+type ExplainSkillItem struct {
+	SkillID        uint64 `json:"skill_id"`
+	SkillName      string `json:"skill_name"`
+	Category       string `json:"category"`
+	IsMandatory    bool   `json:"is_mandatory"`
+	CandidateLevel *uint8 `json:"candidate_level,omitempty"`
+	Matched        bool   `json:"matched"`
+}
+
+type ExplainLanguageItem struct {
+	LanguageID         uint64 `json:"language_id"`
+	LanguageName       string `json:"language_name"`
+	RequiredLevel      string `json:"required_level"`
+	RequiredLevelRank  uint8  `json:"required_level_rank"`
+	CandidateLevel     string `json:"candidate_level,omitempty"`
+	CandidateLevelRank uint8  `json:"candidate_level_rank"`
+	MeetsRequirement   bool   `json:"meets_requirement"`
+}
+
+type ExplainSkillsSummary struct {
+	MatchedMandatory       []ExplainSkillItem `json:"matched_mandatory"`
+	MissingMandatory       []ExplainSkillItem `json:"missing_mandatory"`
+	MatchedNiceToHave      []ExplainSkillItem `json:"matched_nice_to_have"`
+	MissingNiceToHave      []ExplainSkillItem `json:"missing_nice_to_have"`
+	MandatoryMatchedCount  int                `json:"mandatory_matched_count"`
+	MandatoryTotalCount    int                `json:"mandatory_total_count"`
+	NiceToHaveMatchedCount int                `json:"nice_to_have_matched_count"`
+	NiceToHaveTotalCount   int                `json:"nice_to_have_total_count"`
+}
+
+type ExplainPreferencesSummary struct {
+	ModalityMatch  *bool    `json:"modality_match"`
+	JobTypeMatch   *bool    `json:"job_type_match"`
+	SalaryMatch    *bool    `json:"salary_match"`
+	ExpectedSalary *float64 `json:"expected_salary,omitempty"`
+	OfferSalaryMin *float64 `json:"offer_salary_min,omitempty"`
+	OfferSalaryMax *float64 `json:"offer_salary_max,omitempty"`
+}
+
+type MatchExplanationRaw struct {
+	JobOfferID          uint64
+	JobOfferTitle       string
+	CompanyName         string
+	ForStudents         bool
+	ForGraduates        bool
+	ForExternals        bool
+	OfferModalityID     uint64
+	OfferJobTypeID      uint64
+	OfferSalaryMin      *float64
+	OfferSalaryMax      *float64
+	PreferredModalityID *uint64
+	PreferredJobTypeID  *uint64
+	ExpectedSalary      *float64
+	VectorScore         float64
+	SkillsScore         float64
+	LanguageScore       float64
+	PreferenceScore     float64
+	MatchScore          float64
+	SkillsRaw           []byte
+	LanguagesRaw        []byte
+}
+
+type MatchExplanationResponse struct {
+	JobOfferID       uint64                    `json:"job_offer_id"`
+	JobOfferTitle    string                    `json:"job_offer_title"`
+	CompanyName      string                    `json:"company_name"`
+	AudienceEligible bool                      `json:"audience_eligible"`
+	VectorScore      float64                   `json:"vector_score"`
+	SkillsScore      float64                   `json:"skills_score"`
+	LanguageScore    float64                   `json:"language_score"`
+	PreferenceScore  float64                   `json:"preference_score"`
+	MatchScore       float64                   `json:"match_score"`
+	Skills           ExplainSkillsSummary      `json:"skills"`
+	Languages        []ExplainLanguageItem     `json:"languages"`
+	Preferences      ExplainPreferencesSummary `json:"preferences"`
+	Highlights       []string                  `json:"highlights"`
+	Gaps             []string                  `json:"gaps"`
+}
+
+type SkillRecommendationItem struct {
+	SkillID             uint64  `json:"skill_id"`
+	SkillName           string  `json:"skill_name"`
+	Category            string  `json:"category"`
+	OffersUnlocked      int64   `json:"offers_unlocked"`
+	MandatoryInOffers   int64   `json:"mandatory_in_offers"`
+	NiceToHaveInOffers  int64   `json:"nice_to_have_in_offers"`
+	ImpactScore         float64 `json:"impact_score"`
+}
+
+type SkillRecommendationsResponse struct {
+	AnalyzedOffers  int                       `json:"analyzed_offers"`
+	Recommendations []SkillRecommendationItem `json:"recommendations"`
+}
+
 type Repository interface {
 	GetCandidateTypeByAuthID(ctx context.Context, authID uint64) (string, error)
 	JobOfferExists(ctx context.Context, jobOfferID uint64) (bool, error)
@@ -156,6 +256,8 @@ type Repository interface {
 	GetCompanyIDByMemberAuthID(ctx context.Context, authID uint64) (uint64, error)
 	GetOfferAudienceByID(ctx context.Context, jobOfferID uint64) (*OfferAudienceSnapshot, error)
 	GetSuggestedCandidates(ctx context.Context, offer OfferAudienceSnapshot, offset int, limit int) ([]SuggestedCandidateItem, int64, error)
+	GetMatchExplanationRaw(ctx context.Context, authID uint64, jobOfferID uint64) (*MatchExplanationRaw, error)
+	GetSkillRecommendations(ctx context.Context, authID uint64, candidateType string, sampleSize int, limit int) ([]SkillRecommendationItem, int, error)
 }
 
 type Service interface {
@@ -163,6 +265,8 @@ type Service interface {
 	GetFeed(ctx context.Context, authID uint64, filter FeedFilter) (*PaginatedFeed, error)
 	GetSavedOffers(ctx context.Context, authID uint64, page int, pageSize int) (*PaginatedSavedOffers, error)
 	GetSuggestedCandidates(ctx context.Context, recruiterAuthID uint64, jobOfferID uint64, page int, pageSize int) (*PaginatedSuggestedCandidates, error)
+	ExplainMatch(ctx context.Context, authID uint64, jobOfferID uint64) (*MatchExplanationResponse, error)
+	GetSkillRecommendations(ctx context.Context, authID uint64, sampleSize int, limit int) (*SkillRecommendationsResponse, error)
 }
 
 func NormalizeAction(raw string) (string, error) {
@@ -244,4 +348,157 @@ func ComputeUpdatedInterestVector(current []float32, offer []float32, action str
 	}
 
 	return normalizeL2(updated)
+}
+
+func ClampInt(raw int, defaultVal int, maxVal int) int {
+	if raw <= 0 {
+		return defaultVal
+	}
+	if raw > maxVal {
+		return maxVal
+	}
+	return raw
+}
+
+func IsAudienceEligible(candidateType string, forStudents bool, forGraduates bool, forExternals bool) bool {
+	switch strings.ToLower(strings.TrimSpace(candidateType)) {
+	case "student":
+		return forStudents
+	case "graduate":
+		return forGraduates
+	case "external":
+		return forExternals
+	default:
+		return false
+	}
+}
+
+func BuildMatchExplanation(raw *MatchExplanationRaw, candidateType string, skills []ExplainSkillItem, languages []ExplainLanguageItem) *MatchExplanationResponse {
+	summary := ExplainSkillsSummary{
+		MatchedMandatory:  make([]ExplainSkillItem, 0),
+		MissingMandatory:  make([]ExplainSkillItem, 0),
+		MatchedNiceToHave: make([]ExplainSkillItem, 0),
+		MissingNiceToHave: make([]ExplainSkillItem, 0),
+	}
+
+	for _, s := range skills {
+		if s.IsMandatory {
+			summary.MandatoryTotalCount++
+			if s.Matched {
+				summary.MandatoryMatchedCount++
+				summary.MatchedMandatory = append(summary.MatchedMandatory, s)
+			} else {
+				summary.MissingMandatory = append(summary.MissingMandatory, s)
+			}
+		} else {
+			summary.NiceToHaveTotalCount++
+			if s.Matched {
+				summary.NiceToHaveMatchedCount++
+				summary.MatchedNiceToHave = append(summary.MatchedNiceToHave, s)
+			} else {
+				summary.MissingNiceToHave = append(summary.MissingNiceToHave, s)
+			}
+		}
+	}
+
+	prefs := ExplainPreferencesSummary{
+		ExpectedSalary: raw.ExpectedSalary,
+		OfferSalaryMin: raw.OfferSalaryMin,
+		OfferSalaryMax: raw.OfferSalaryMax,
+	}
+
+	if raw.PreferredModalityID != nil {
+		m := *raw.PreferredModalityID == raw.OfferModalityID
+		prefs.ModalityMatch = &m
+	}
+	if raw.PreferredJobTypeID != nil {
+		jt := *raw.PreferredJobTypeID == raw.OfferJobTypeID
+		prefs.JobTypeMatch = &jt
+	}
+	if raw.ExpectedSalary != nil {
+		offerSalary := raw.OfferSalaryMax
+		if offerSalary == nil {
+			offerSalary = raw.OfferSalaryMin
+		}
+		if offerSalary != nil {
+			sm := *offerSalary >= *raw.ExpectedSalary
+			prefs.SalaryMatch = &sm
+		}
+	}
+
+	eligible := IsAudienceEligible(candidateType, raw.ForStudents, raw.ForGraduates, raw.ForExternals)
+	highlights := make([]string, 0)
+	gaps := make([]string, 0)
+
+	if !eligible {
+		gaps = append(gaps, "Esta vacante está dirigida a otro tipo de candidato")
+	}
+
+	if summary.MandatoryTotalCount > 0 {
+		if summary.MandatoryMatchedCount == summary.MandatoryTotalCount {
+			highlights = append(highlights, fmt.Sprintf("Cumples las %d habilidades indispensables", summary.MandatoryTotalCount))
+		} else if summary.MandatoryMatchedCount > 0 {
+			highlights = append(highlights, fmt.Sprintf("Cumples %d de %d habilidades indispensables", summary.MandatoryMatchedCount, summary.MandatoryTotalCount))
+		}
+		for _, m := range summary.MissingMandatory {
+			gaps = append(gaps, fmt.Sprintf("Te falta %s (indispensable)", m.SkillName))
+		}
+	}
+
+	if summary.NiceToHaveMatchedCount > 0 {
+		highlights = append(highlights, fmt.Sprintf("Cumples %d de %d habilidades deseables", summary.NiceToHaveMatchedCount, summary.NiceToHaveTotalCount))
+	}
+
+	for _, l := range languages {
+		if l.MeetsRequirement {
+			highlights = append(highlights, fmt.Sprintf("Cumples el nivel requerido de %s (%s)", l.LanguageName, l.RequiredLevel))
+		} else if l.CandidateLevel != "" {
+			gaps = append(gaps, fmt.Sprintf("Requiere %s %s (tienes %s)", l.LanguageName, l.RequiredLevel, l.CandidateLevel))
+		} else {
+			gaps = append(gaps, fmt.Sprintf("Requiere %s %s (no registrado en tu perfil)", l.LanguageName, l.RequiredLevel))
+		}
+	}
+
+	if prefs.ModalityMatch != nil {
+		if *prefs.ModalityMatch {
+			highlights = append(highlights, "Coincide con tu modalidad preferida")
+		} else {
+			gaps = append(gaps, "La modalidad no coincide con tu preferencia")
+		}
+	}
+	if prefs.JobTypeMatch != nil {
+		if *prefs.JobTypeMatch {
+			highlights = append(highlights, "Coincide con tu tipo de empleo preferido")
+		} else {
+			gaps = append(gaps, "El tipo de empleo no coincide con tu preferencia")
+		}
+	}
+	if prefs.SalaryMatch != nil {
+		if *prefs.SalaryMatch {
+			highlights = append(highlights, "El salario ofrecido cumple tu expectativa")
+		} else {
+			gaps = append(gaps, "El salario ofrecido está por debajo de tu expectativa")
+		}
+	}
+
+	if languages == nil {
+		languages = []ExplainLanguageItem{}
+	}
+
+	return &MatchExplanationResponse{
+		JobOfferID:       raw.JobOfferID,
+		JobOfferTitle:    raw.JobOfferTitle,
+		CompanyName:      raw.CompanyName,
+		AudienceEligible: eligible,
+		VectorScore:      raw.VectorScore,
+		SkillsScore:      raw.SkillsScore,
+		LanguageScore:    raw.LanguageScore,
+		PreferenceScore:  raw.PreferenceScore,
+		MatchScore:       raw.MatchScore,
+		Skills:           summary,
+		Languages:        languages,
+		Preferences:      prefs,
+		Highlights:       highlights,
+		Gaps:             gaps,
+	}
 }

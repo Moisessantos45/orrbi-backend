@@ -16,6 +16,8 @@ func MatchRoutes(rg *gin.RouterGroup) {
 		protected.POST("/interactions", h.RecordInteraction)
 		protected.GET("/feed", h.GetFeed)
 		protected.GET("/saved", h.GetSavedOffers)
+		protected.GET("/explain/:id", h.ExplainMatch)
+		protected.GET("/skill-recommendations", h.GetSkillRecommendations)
 	}
 
 	offerMatch := rg.Group("/job-offers")

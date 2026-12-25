@@ -151,3 +151,69 @@ func (h *Handler) GetSuggestedCandidates(c *gin.Context) {
 		"success":  true,
 	})
 }
+
+func (h *Handler) ExplainMatch(c *gin.Context) {
+	_, authID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	jobOfferID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || jobOfferID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de vacante inválido"))
+		return
+	}
+
+	result, err := h.s.ExplainMatch(c.Request.Context(), authID, jobOfferID)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Análisis de compatibilidad obtenido exitosamente",
+		"data":    result,
+		"success": true,
+	})
+}
+
+func (h *Handler) GetSkillRecommendations(c *gin.Context) {
+	_, authID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	sampleSize := DefaultSkillRecSampleSize
+	if raw := c.Query("sample_size"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 {
+			helper.RespondError(c, errorsx.BadRequest("Parámetro 'sample_size' inválido"))
+			return
+		}
+		sampleSize = v
+	}
+
+	limit := DefaultSkillRecLimit
+	if raw := c.Query("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 {
+			helper.RespondError(c, errorsx.BadRequest("Parámetro 'limit' inválido"))
+			return
+		}
+		limit = v
+	}
+
+	result, err := h.s.GetSkillRecommendations(c.Request.Context(), authID, sampleSize, limit)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Recomendaciones de habilidades obtenidas exitosamente",
+		"data":    result,
+		"success": true,
+	})
+}

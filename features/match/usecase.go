@@ -2,6 +2,7 @@ package match
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"math"
 	"orrbi/internal/models"
@@ -216,5 +217,70 @@ func (uc *UseCase) GetSuggestedCandidates(ctx context.Context, recruiterAuthID u
 			Total:      total,
 			TotalPages: totalPages,
 		},
+	}, nil
+}
+
+func (uc *UseCase) ExplainMatch(ctx context.Context, authID uint64, jobOfferID uint64) (*MatchExplanationResponse, error) {
+	if authID == 0 || jobOfferID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	candidateType, err := uc.repo.GetCandidateTypeByAuthID(ctx, authID)
+	if err != nil {
+		return nil, err
+	}
+	if candidateType == "" {
+		return nil, errorsx.Forbidden("Debes completar tu perfil de candidato para consultar el análisis de compatibilidad")
+	}
+
+	raw, err := uc.repo.GetMatchExplanationRaw(ctx, authID, jobOfferID)
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return nil, errorsx.NotFound("Vacante no encontrada")
+	}
+
+	skills := make([]ExplainSkillItem, 0)
+	if len(raw.SkillsRaw) > 0 && string(raw.SkillsRaw) != "null" {
+		if err := json.Unmarshal(raw.SkillsRaw, &skills); err != nil {
+			return nil, err
+		}
+	}
+
+	languages := make([]ExplainLanguageItem, 0)
+	if len(raw.LanguagesRaw) > 0 && string(raw.LanguagesRaw) != "null" {
+		if err := json.Unmarshal(raw.LanguagesRaw, &languages); err != nil {
+			return nil, err
+		}
+	}
+
+	return BuildMatchExplanation(raw, candidateType, skills, languages), nil
+}
+
+func (uc *UseCase) GetSkillRecommendations(ctx context.Context, authID uint64, sampleSize int, limit int) (*SkillRecommendationsResponse, error) {
+	if authID == 0 {
+		return nil, errorsx.BadRequest("ID de autenticación inválido")
+	}
+
+	candidateType, err := uc.repo.GetCandidateTypeByAuthID(ctx, authID)
+	if err != nil {
+		return nil, err
+	}
+	if candidateType == "" {
+		return nil, errorsx.Forbidden("Debes completar tu perfil de candidato para ver recomendaciones de habilidades")
+	}
+
+	clampedSample := ClampInt(sampleSize, DefaultSkillRecSampleSize, MaxSkillRecSampleSize)
+	clampedLimit := ClampInt(limit, DefaultSkillRecLimit, MaxSkillRecLimit)
+
+	items, analyzed, err := uc.repo.GetSkillRecommendations(ctx, authID, candidateType, clampedSample, clampedLimit)
+	if err != nil {
+		return nil, err
+	}
+
+	return &SkillRecommendationsResponse{
+		AnalyzedOffers:  analyzed,
+		Recommendations: items,
 	}, nil
 }

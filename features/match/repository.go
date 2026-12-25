@@ -541,3 +541,214 @@ func (r *PostgresRepository) GetSuggestedCandidates(ctx context.Context, offer O
 
 	return items, totalCount, nil
 }
+
+func (r *PostgresRepository) GetMatchExplanationRaw(ctx context.Context, authID uint64, jobOfferID uint64) (*MatchExplanationRaw, error) {
+	vectorExpr := `
+		CASE
+			WHEN COALESCE(cm.interest_vector, cm.base_vector) IS NOT NULL AND jov.embedding IS NOT NULL
+			THEN GREATEST(0.0, LEAST(1.0, 1.0 - (jov.embedding <=> COALESCE(cm.interest_vector, cm.base_vector))))
+			ELSE 0.5
+		END
+	`
+
+	skillsExpr := `
+		COALESCE(
+			(
+				SELECT CASE
+					WHEN SUM(CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END) = 0 THEN 0.5
+					ELSE SUM(CASE WHEN us.id IS NOT NULL THEN (CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END) ELSE 0.0 END)
+						/ SUM(CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END)
+				END
+				FROM job_offer_skills jos
+				LEFT JOIN user_skills us ON us.skill_id = jos.skill_id AND us.auth_id = ?
+				WHERE jos.job_offer_id = job_offers.id
+			),
+			0.5
+		)
+	`
+
+	languageExpr := `
+		COALESCE(
+			(
+				SELECT CASE
+					WHEN COUNT(*) = 0 THEN 1.0
+					ELSE COUNT(CASE WHEN ul.level_rank >= jol.min_level_rank THEN 1 END)::float / COUNT(*)::float
+				END
+				FROM job_offer_languages jol
+				LEFT JOIN user_languages ul ON ul.language_id = jol.language_id AND ul.auth_id = ?
+				WHERE jol.job_offer_id = job_offers.id
+			),
+			1.0
+		)
+	`
+
+	preferenceExpr := `
+		(
+			(CASE WHEN cm.preferred_modality_id IS NULL THEN 0.5 WHEN cm.preferred_modality_id = job_offers.job_modality_id THEN 1.0 ELSE 0.0 END) +
+			(CASE WHEN cm.preferred_job_type_id IS NULL THEN 0.5 WHEN cm.preferred_job_type_id = job_offers.job_type_id THEN 1.0 ELSE 0.0 END) +
+			(CASE WHEN cm.expected_salary IS NULL OR COALESCE(job_offers.salary_max, job_offers.salary_min) IS NULL THEN 0.5 WHEN COALESCE(job_offers.salary_max, job_offers.salary_min) >= cm.expected_salary THEN 1.0 ELSE 0.25 END)
+		) / 3.0
+	`
+
+	selectSQL := `
+		job_offers.id AS job_offer_id,
+		job_offers.title AS job_offer_title,
+		companies.commercial_name AS company_name,
+		job_offers.for_students,
+		job_offers.for_graduates,
+		job_offers.for_externals,
+		job_offers.job_modality_id AS offer_modality_id,
+		job_offers.job_type_id AS offer_job_type_id,
+		job_offers.salary_min AS offer_salary_min,
+		job_offers.salary_max AS offer_salary_max,
+		cm.preferred_modality_id,
+		cm.preferred_job_type_id,
+		cm.expected_salary,
+		ROUND((` + vectorExpr + `)::numeric, 4)::float8 AS vector_score,
+		ROUND((` + skillsExpr + `)::numeric, 4)::float8 AS skills_score,
+		ROUND((` + languageExpr + `)::numeric, 4)::float8 AS language_score,
+		ROUND((` + preferenceExpr + `)::numeric, 4)::float8 AS preference_score,
+		ROUND((
+			0.45 * (` + vectorExpr + `) +
+			0.30 * (` + skillsExpr + `) +
+			0.10 * (` + languageExpr + `) +
+			0.15 * (` + preferenceExpr + `)
+		)::numeric, 4)::float8 AS match_score,
+		COALESCE(
+			(
+				SELECT jsonb_agg(
+					jsonb_build_object(
+						'skill_id', s.id,
+						'skill_name', s.name,
+						'category', COALESCE(s.category, ''),
+						'is_mandatory', jos.is_mandatory,
+						'candidate_level', us.level,
+						'matched', (us.id IS NOT NULL)
+					)
+					ORDER BY jos.is_mandatory DESC, (us.id IS NOT NULL) DESC, s.name ASC
+				)
+				FROM job_offer_skills jos
+				JOIN skills s ON s.id = jos.skill_id
+				LEFT JOIN user_skills us ON us.skill_id = jos.skill_id AND us.auth_id = ?
+				WHERE jos.job_offer_id = job_offers.id
+			),
+			'[]'::jsonb
+		) AS skills_raw,
+		COALESCE(
+			(
+				SELECT jsonb_agg(
+					jsonb_build_object(
+						'language_id', l.id,
+						'language_name', l.name,
+						'required_level', jol.min_level,
+						'required_level_rank', jol.min_level_rank,
+						'candidate_level', COALESCE(ul.level, ''),
+						'candidate_level_rank', COALESCE(ul.level_rank, 0),
+						'meets_requirement', (COALESCE(ul.level_rank, 0) >= jol.min_level_rank)
+					)
+					ORDER BY jol.min_level_rank DESC, l.name ASC
+				)
+				FROM job_offer_languages jol
+				JOIN languages l ON l.id = jol.language_id
+				LEFT JOIN user_languages ul ON ul.language_id = jol.language_id AND ul.auth_id = ?
+				WHERE jol.job_offer_id = job_offers.id
+			),
+			'[]'::jsonb
+		) AS languages_raw
+	`
+
+	var raw MatchExplanationRaw
+	err := r.db.WithContext(ctx).
+		Table("job_offers").
+		Select(selectSQL, authID, authID, authID, authID, authID, authID).
+		Joins("JOIN companies ON companies.id = job_offers.company_id").
+		Joins("LEFT JOIN candidate_matches cm ON cm.auth_id = ?", authID).
+		Joins("LEFT JOIN job_offer_vectors jov ON jov.job_offer_id = job_offers.id").
+		Where("job_offers.id = ? AND job_offers.deleted_at IS NULL", jobOfferID).
+		Find(&raw).Error
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	if raw.JobOfferID == 0 {
+		return nil, nil
+	}
+
+	return &raw, nil
+}
+
+func (r *PostgresRepository) GetSkillRecommendations(ctx context.Context, authID uint64, candidateType string, sampleSize int, limit int) ([]SkillRecommendationItem, int, error) {
+	audienceFilter := "TRUE"
+	switch strings.ToLower(strings.TrimSpace(candidateType)) {
+	case "student":
+		audienceFilter = "jo.for_students = true"
+	case "graduate":
+		audienceFilter = "jo.for_graduates = true"
+	case "external":
+		audienceFilter = "jo.for_externals = true"
+	}
+
+	var analyzedOffers int
+	countSQL := `
+		SELECT COUNT(*) FROM (
+			SELECT jo.id
+			FROM job_offers jo
+			JOIN status_job_offers sjo ON sjo.id = jo.status_job_offer_id AND sjo.name = ?
+			WHERE jo.deleted_at IS NULL
+			  AND jo.expiration_date >= CURRENT_DATE
+			  AND ` + audienceFilter + `
+			LIMIT ?
+		) sub
+	`
+	if err := r.db.WithContext(ctx).Raw(countSQL, StatusJobOfferPublished, sampleSize).Scan(&analyzedOffers).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	if analyzedOffers == 0 {
+		return []SkillRecommendationItem{}, 0, nil
+	}
+
+	items := make([]SkillRecommendationItem, 0)
+	recSQL := `
+		WITH target_offers AS (
+			SELECT jo.id
+			FROM job_offers jo
+			JOIN status_job_offers sjo ON sjo.id = jo.status_job_offer_id AND sjo.name = ?
+			LEFT JOIN job_offer_vectors jov ON jov.job_offer_id = jo.id
+			LEFT JOIN candidate_matches cm ON cm.auth_id = ?
+			WHERE jo.deleted_at IS NULL
+			  AND jo.expiration_date >= CURRENT_DATE
+			  AND ` + audienceFilter + `
+			ORDER BY
+				CASE
+					WHEN COALESCE(cm.base_vector, cm.interest_vector) IS NOT NULL AND jov.embedding IS NOT NULL
+					THEN (jov.embedding <=> COALESCE(cm.base_vector, cm.interest_vector))
+					ELSE 1.0
+				END ASC,
+				jo.publication_date DESC
+			LIMIT ?
+		)
+		SELECT
+			s.id AS skill_id,
+			s.name AS skill_name,
+			COALESCE(s.category, '') AS category,
+			COUNT(DISTINCT jos.job_offer_id) AS offers_unlocked,
+			COUNT(DISTINCT CASE WHEN jos.is_mandatory THEN jos.job_offer_id END) AS mandatory_in_offers,
+			COUNT(DISTINCT CASE WHEN NOT jos.is_mandatory THEN jos.job_offer_id END) AS nice_to_have_in_offers,
+			ROUND(SUM(CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END)::numeric, 2)::float8 AS impact_score
+		FROM target_offers t
+		JOIN job_offer_skills jos ON jos.job_offer_id = t.id
+		JOIN skills s ON s.id = jos.skill_id AND s.active = true
+		WHERE NOT EXISTS (
+			SELECT 1 FROM user_skills us
+			WHERE us.auth_id = ?
+			  AND us.skill_id = jos.skill_id
+		)
+		GROUP BY s.id, s.name, s.category
+		ORDER BY impact_score DESC, offers_unlocked DESC, s.name ASC
+		LIMIT ?
+	`
+	if err := r.db.WithContext(ctx).Raw(recSQL, StatusJobOfferPublished, authID, sampleSize, authID, limit).Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+
+	return items, analyzedOffers, nil
+}
