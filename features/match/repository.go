@@ -314,8 +314,27 @@ func (r *PostgresRepository) ListSavedOffers(ctx context.Context, authID uint64,
 		job_offers.salary_period,
 		job_offers.show_salary,
 		job_offers.expiration_date,
-		job_interactions.updated_at AS saved_at
-	`).
+		job_interactions.updated_at AS saved_at,
+		TRUE AS is_saved,
+		EXISTS (
+			SELECT 1 FROM postulations p_v
+			WHERE p_v.auth_id = ?
+			  AND p_v.job_offer_id = job_offers.id
+			  AND p_v.deleted_at IS NULL
+		) AS has_applied,
+		COALESCE(
+			(
+				SELECT sp_v.name
+				FROM postulations p_v
+				JOIN status_postulations sp_v ON sp_v.id = p_v.status_postulation_id
+				WHERE p_v.auth_id = ?
+				  AND p_v.job_offer_id = job_offers.id
+				  AND p_v.deleted_at IS NULL
+				LIMIT 1
+			),
+			''
+		) AS postulation_status
+	`, authID, authID).
 		Joins("JOIN companies ON companies.id = job_offers.company_id").
 		Joins("LEFT JOIN files AS logo_files ON logo_files.id = companies.logo_id").
 		Joins("JOIN job_modalities ON job_modalities.id = job_offers.job_modality_id").

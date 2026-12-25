@@ -87,9 +87,12 @@ type SavedJobOfferItem struct {
 	SalaryMax       *float64  `json:"salary_max,omitempty"`
 	SalaryCurrency  string    `json:"salary_currency"`
 	SalaryPeriod    string    `json:"salary_period"`
-	ShowSalary      bool      `json:"show_salary"`
-	ExpirationDate  time.Time `json:"expiration_date"`
-	SavedAt         time.Time `json:"saved_at"`
+	ShowSalary        bool      `json:"show_salary"`
+	ExpirationDate    time.Time `json:"expiration_date"`
+	SavedAt           time.Time `json:"saved_at"`
+	IsSaved           bool      `json:"is_saved"`
+	HasApplied        bool      `json:"has_applied"`
+	PostulationStatus string    `json:"postulation_status"`
 }
 
 type PaginatedSavedOffers struct {
