@@ -413,3 +413,69 @@ func (uc *UseCase) GetStatusLogs(ctx context.Context, actorAuthID uint64, postul
 		},
 	}, nil
 }
+
+func (uc *UseCase) SubmitReview(ctx context.Context, authID uint64, postulationID uint64, input SubmitPostulationReviewInput) (*PostulationReviewResponse, error) {
+	if authID == 0 || postulationID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	state, err := uc.repo.GetStateByID(ctx, postulationID)
+	if err != nil {
+		return nil, err
+	}
+	if state == nil {
+		return nil, errorsx.NotFound("Postulación no encontrada")
+	}
+	if state.AuthID != authID {
+		return nil, errorsx.Forbidden("Solo puedes evaluar tus propias postulaciones")
+	}
+
+	status := strings.ToLower(strings.TrimSpace(state.StatusName))
+	if status == StatusWithdrawn {
+		return nil, errorsx.BadRequest("No puedes evaluar una postulación retirada")
+	}
+	if status == StatusPending && time.Since(state.CreatedAt) < time.Duration(MinDaysToReviewPending)*24*time.Hour {
+		return nil, errorsx.BadRequest("Podrás evaluar el proceso una vez que la empresa responda o tras 7 días desde tu postulación")
+	}
+
+	exists, err := uc.repo.ExistsReviewByPostulationID(ctx, postulationID)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, errorsx.Conflict("Ya evaluaste esta postulación")
+	}
+
+	review, err := NewPostulationReview(postulationID, state.JobOfferID, state.CompanyID, authID, input)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := uc.repo.CreateReview(ctx, review); err != nil {
+		if errors.Is(err, errorsx.ErrAlreadyExists) {
+			return nil, errorsx.Conflict("Ya evaluaste esta postulación")
+		}
+		return nil, err
+	}
+
+	return &PostulationReviewResponse{
+		ID:                 review.ID,
+		PostulationID:      review.PostulationID,
+		JobOfferID:         review.JobOfferID,
+		CompanyID:          review.CompanyID,
+		ClarityRating:      review.ClarityRating,
+		TransparencyRating: review.TransparencyRating,
+		ResponseTimeRating: review.ResponseTimeRating,
+		FeedbackRating:     review.FeedbackRating,
+		OverallScore:       review.OverallScore,
+		Comment:            review.Comment,
+		CreatedAt:          review.CreatedAt,
+	}, nil
+}
+
+func (uc *UseCase) GetCompanyTransparency(ctx context.Context, companyID uint64) (*CompanyTransparencyResponse, error) {
+	if companyID == 0 {
+		return nil, errorsx.BadRequest("ID de empresa inválido")
+	}
+	return uc.repo.GetCompanyTransparency(ctx, companyID)
+}

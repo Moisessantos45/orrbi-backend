@@ -593,3 +593,48 @@ func (h *Handler) GetSimilarForStaff(c *gin.Context) {
 		"success": true,
 	})
 }
+
+func (h *Handler) EvaluateDraft(c *gin.Context) {
+	var req EvaluateJobOfferInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+
+	result, err := h.s.EvaluateDraft(c.Request.Context(), req)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Evaluación de viabilidad generada exitosamente",
+		"data":    result,
+		"success": true,
+	})
+}
+
+func (h *Handler) GetViabilityForStaff(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	offerID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || offerID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de vacante inválido"))
+		return
+	}
+
+	result, err := h.s.GetViabilityForStaff(c.Request.Context(), actorAuthID, offerID)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Reporte de viabilidad obtenido exitosamente",
+		"data":    result,
+		"success": true,
+	})
+}

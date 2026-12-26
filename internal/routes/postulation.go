@@ -18,6 +18,7 @@ func PostulationRoutes(rg *gin.RouterGroup) {
 		protected.PATCH("/:id/withdraw", h.Withdraw)
 		protected.PATCH("/:id/status", h.ReviewPostulation)
 		protected.GET("/:id/status-logs", h.GetStatusLogs)
+		protected.POST("/:id/review", h.SubmitReview)
 	}
 
 	offerApplicants := rg.Group("/job-offers")
@@ -25,5 +26,10 @@ func PostulationRoutes(rg *gin.RouterGroup) {
 	offerApplicants.Use(idempotencyMiddleware())
 	{
 		offerApplicants.GET("/:id/postulations", h.GetOfferPostulations)
+	}
+
+	publicTransparency := rg.Group("/companies")
+	{
+		publicTransparency.GET("/:id/transparency", h.GetCompanyTransparency)
 	}
 }

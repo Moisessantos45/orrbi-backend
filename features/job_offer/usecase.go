@@ -8,6 +8,7 @@ import (
 	"orrbi/internal/shared/errorsx"
 	"orrbi/internal/shared/templates"
 	"orrbi/internal/shared/utils"
+	"strconv"
 	"strings"
 )
 
@@ -120,6 +121,33 @@ func (uc *UseCase) Create(ctx context.Context, authID uint64, input CreateJobOff
 		}
 	}
 
+	evaluation := EvaluateJobOfferObjective(EvaluateJobOfferInput{
+		JobModalityID:    input.JobModalityID,
+		Title:            input.Title,
+		Description:      input.Description,
+		SalaryMin:        input.SalaryMin,
+		SalaryMax:        input.SalaryMax,
+		ShowSalary:       input.ShowSalary,
+		StartTime:        input.StartTime,
+		EndTime:          input.EndTime,
+		Responsibilities: input.Responsibilities,
+		SkillsRequired:   input.SkillsRequired,
+		Benefits:         input.Benefits,
+		Skills:           skillsToAssign,
+	}, modalityName)
+
+	autoRejected := false
+	autoRejectNotes := ""
+	if evaluation.WouldAutoReject {
+		rejectedStatusID, err := uc.repo.GetStatusIDByName(ctx, StatusJobOfferRejected)
+		if err == nil && rejectedStatusID > 0 {
+			autoRejected = true
+			autoRejectNotes = "Rechazada automáticamente por baja viabilidad (" + strconv.FormatFloat(evaluation.FinalScore, 'f', 1, 64) + "%): " + strings.Join(evaluation.Feedback, " | ")
+			offer.StatusJobOfferID = rejectedStatusID
+			offer.ReviewNotes = autoRejectNotes
+		}
+	}
+
 	err = uc.repo.WithTransaction(func(txRepo Repository) error {
 		if err := txRepo.Create(ctx, offer); err != nil {
 			return err
@@ -141,6 +169,17 @@ func (uc *UseCase) Create(ctx context.Context, authID uint64, input CreateJobOff
 				return err
 			}
 			if err := txRepo.AddLanguage(ctx, langEntity); err != nil {
+				return err
+			}
+		}
+
+		if autoRejected {
+			fromID := pendingStatusID
+			logEntry, err := NewJobOfferApprovalLog(offer.ID, &fromID, offer.StatusJobOfferID, authID, autoRejectNotes)
+			if err != nil {
+				return err
+			}
+			if err := txRepo.CreateApprovalLog(ctx, logEntry); err != nil {
 				return err
 			}
 		}
@@ -716,4 +755,96 @@ func (uc *UseCase) GetSimilarForStaff(ctx context.Context, actorAuthID uint64, o
 	}
 
 	return uc.repo.FindSimilarOffersByCompany(ctx, offerID, state.CompanyID, threshold, DefaultSimilarLimit)
+}
+
+func (uc *UseCase) EvaluateDraft(ctx context.Context, input EvaluateJobOfferInput) (*JobOfferViabilityResponse, error) {
+	modalityName := ""
+	if input.JobModalityID > 0 {
+		name, err := uc.repo.GetModalityNameByID(ctx, input.JobModalityID)
+		if err != nil {
+			return nil, err
+		}
+		modalityName = name
+	}
+
+	skills := input.Skills
+	if len(skills) == 0 {
+		catalog, err := uc.repo.ListActiveSkills(ctx)
+		if err == nil && len(catalog) > 0 {
+			suggested := SuggestSkillsFromCatalog(SuggestSkillsInput{
+				Title:          input.Title,
+				Description:    input.Description,
+				SkillsRequired: input.SkillsRequired,
+			}, catalog)
+			skills = make([]OfferSkillInput, 0, len(suggested))
+			for _, s := range suggested {
+				mandatory := s.IsMandatory
+				skills = append(skills, OfferSkillInput{SkillID: s.SkillID, IsMandatory: &mandatory})
+			}
+		}
+	}
+
+	evalInput := input
+	evalInput.Skills = skills
+	return EvaluateJobOfferObjective(evalInput, modalityName), nil
+}
+
+func (uc *UseCase) GetViabilityForStaff(ctx context.Context, actorAuthID uint64, offerID uint64) (*JobOfferViabilityResponse, error) {
+	if actorAuthID == 0 || offerID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	role, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
+	if err != nil {
+		return nil, err
+	}
+	if !IsStaffRole(role) {
+		return nil, errorsx.Forbidden("No tienes permisos para consultar la viabilidad de vacantes")
+	}
+
+	detail, err := uc.repo.GetByID(ctx, offerID, 0)
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil {
+		return nil, errorsx.NotFound("Vacante no encontrada")
+	}
+
+	offerSkills, err := uc.repo.GetSkillsByOfferID(ctx, offerID)
+	if err != nil {
+		return nil, err
+	}
+
+	skillInputs := make([]OfferSkillInput, 0, len(offerSkills))
+	for _, s := range offerSkills {
+		m := s.IsMandatory
+		skillInputs = append(skillInputs, OfferSkillInput{SkillID: s.SkillID, IsMandatory: &m})
+	}
+
+	modalityName := ""
+	if detail.Modality != nil {
+		modalityName = detail.Modality.Name
+	}
+	showSalary := detail.ShowSalary
+
+	eval := EvaluateJobOfferObjective(EvaluateJobOfferInput{
+		Title:            detail.Title,
+		Description:      detail.Description,
+		SalaryMin:        detail.SalaryMin,
+		SalaryMax:        detail.SalaryMax,
+		ShowSalary:       &showSalary,
+		StartTime:        detail.StartTime,
+		EndTime:          detail.EndTime,
+		Responsibilities: detail.Responsibilities,
+		SkillsRequired:   detail.SkillsRequired,
+		Benefits:         detail.Benefits,
+		Skills:           skillInputs,
+	}, modalityName)
+
+	bench, err := uc.repo.EvaluateOfferVectorBenchmark(ctx, offerID)
+	if err == nil {
+		ApplyVectorBenchmark(eval, bench)
+	}
+
+	return eval, nil
 }

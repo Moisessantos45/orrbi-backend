@@ -162,7 +162,8 @@ func (r *PostgresRepository) GetStateByID(ctx context.Context, postulationID uin
 		JobOfferID uint64 `gorm:"column:job_offer_id"`
 		CompanyID  uint64 `gorm:"column:company_id"`
 		StatusID   uint64 `gorm:"column:status_postulation_id"`
-		StatusName string `gorm:"column:status_name"`
+		StatusName string    `gorm:"column:status_name"`
+		CreatedAt  time.Time `gorm:"column:created_at"`
 	}
 	err := r.db.WithContext(ctx).
 		Table("postulations").
@@ -172,7 +173,8 @@ func (r *PostgresRepository) GetStateByID(ctx context.Context, postulationID uin
 			postulations.job_offer_id,
 			job_offers.company_id,
 			postulations.status_postulation_id,
-			status_postulations.name AS status_name
+			status_postulations.name AS status_name,
+			postulations.created_at
 		`).
 		Joins("JOIN job_offers ON job_offers.id = postulations.job_offer_id").
 		Joins("JOIN status_postulations ON status_postulations.id = postulations.status_postulation_id").
@@ -191,6 +193,7 @@ func (r *PostgresRepository) GetStateByID(ctx context.Context, postulationID uin
 		CompanyID:  row.CompanyID,
 		StatusID:   row.StatusID,
 		StatusName: row.StatusName,
+		CreatedAt:  row.CreatedAt,
 	}, nil
 }
 
@@ -557,4 +560,107 @@ func (r *PostgresRepository) ListByOfferID(ctx context.Context, offerID uint64, 
 	}
 
 	return items, totalCount, nil
+}
+
+func (r *PostgresRepository) ExistsReviewByPostulationID(ctx context.Context, postulationID uint64) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Model(&models.PostulationReview{}).
+		Where("postulation_id = ?", postulationID).
+		Count(&count).Error
+	if err != nil {
+		return false, helper.TranslateDBError(err)
+	}
+	return count > 0, nil
+}
+
+func (r *PostgresRepository) CreateReview(ctx context.Context, review *models.PostulationReview) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(review).Error)
+}
+
+func (r *PostgresRepository) GetCompanyTransparency(ctx context.Context, companyID uint64) (*CompanyTransparencyResponse, error) {
+	var reviewAgg struct {
+		TotalReviews    int64
+		AvgClarity      *float64
+		AvgTransparency *float64
+		AvgResponseTime *float64
+		AvgFeedback     *float64
+		OverallRating   *float64
+	}
+
+	if err := r.db.WithContext(ctx).
+		Raw(`
+			SELECT
+				COUNT(*) AS total_reviews,
+				ROUND(AVG(clarity_rating)::numeric, 2)::float8 AS avg_clarity,
+				ROUND(AVG(transparency_rating)::numeric, 2)::float8 AS avg_transparency,
+				ROUND(AVG(response_time_rating)::numeric, 2)::float8 AS avg_response_time,
+				ROUND(AVG(feedback_rating)::numeric, 2)::float8 AS avg_feedback,
+				ROUND(AVG(overall_score)::numeric, 2)::float8 AS overall_rating
+			FROM postulation_reviews
+			WHERE company_id = ?
+		`, companyID).
+		Find(&reviewAgg).Error; err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+
+	var responseAgg struct {
+		TotalPostulations int64
+		RespondedCount    int64
+		AvgResponseHours  *float64
+	}
+
+	if err := r.db.WithContext(ctx).
+		Raw(`
+			WITH first_response AS (
+				SELECT
+					p.id AS postulation_id,
+					p.created_at AS applied_at,
+					sp.name AS current_status,
+					MIN(psl.created_at) AS first_log_at
+				FROM postulations p
+				JOIN job_offers jo ON jo.id = p.job_offer_id AND jo.deleted_at IS NULL
+				JOIN status_postulations sp ON sp.id = p.status_postulation_id
+				LEFT JOIN postulation_status_logs psl ON psl.postulation_id = p.id
+				WHERE p.deleted_at IS NULL
+				  AND jo.company_id = ?
+				  AND sp.name <> 'retirada'
+				GROUP BY p.id, p.created_at, sp.name
+			)
+			SELECT
+				COUNT(*) AS total_postulations,
+				COUNT(CASE WHEN current_status <> 'pendiente' OR first_log_at IS NOT NULL THEN 1 END) AS responded_count,
+				ROUND(AVG(
+					CASE
+						WHEN first_log_at IS NOT NULL
+						THEN GREATEST(0.0, EXTRACT(EPOCH FROM (first_log_at - applied_at)) / 3600.0)
+					END
+				)::numeric, 1)::float8 AS avg_response_hours
+			FROM first_response
+		`, companyID).
+		Find(&responseAgg).Error; err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+
+	out := &CompanyTransparencyResponse{
+		CompanyID:                  companyID,
+		TotalReviews:               reviewAgg.TotalReviews,
+		HasEnoughReviews:           reviewAgg.TotalReviews >= MinReviewsForPublicRating,
+		TotalPostulationsEvaluated: responseAgg.TotalPostulations,
+		AvgResponseHours:           responseAgg.AvgResponseHours,
+	}
+
+	if out.HasEnoughReviews {
+		out.AvgClarity = reviewAgg.AvgClarity
+		out.AvgTransparency = reviewAgg.AvgTransparency
+		out.AvgResponseTime = reviewAgg.AvgResponseTime
+		out.AvgFeedback = reviewAgg.AvgFeedback
+		out.OverallRating = reviewAgg.OverallRating
+	}
+
+	if responseAgg.TotalPostulations > 0 {
+		out.ResponseRate = float64(int((float64(responseAgg.RespondedCount)/float64(responseAgg.TotalPostulations))*10000+0.5)) / 100.0
+	}
+
+	return out, nil
 }

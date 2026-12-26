@@ -21,6 +21,9 @@ const (
 
 	SortRecent = "recent"
 	SortMatch  = "match"
+
+	MinReviewsForPublicRating = 3
+	MinDaysToReviewPending    = 7
 )
 
 type ApplyInput struct {
@@ -152,6 +155,42 @@ type PaginatedStatusLogs struct {
 	Paginate models.Pagination          `json:"paginate"`
 }
 
+type SubmitPostulationReviewInput struct {
+	ClarityRating      uint8  `json:"clarity_rating" binding:"required"`
+	TransparencyRating uint8  `json:"transparency_rating" binding:"required"`
+	ResponseTimeRating uint8  `json:"response_time_rating" binding:"required"`
+	FeedbackRating     uint8  `json:"feedback_rating" binding:"required"`
+	Comment            string `json:"comment"`
+}
+
+type PostulationReviewResponse struct {
+	ID                 uint64    `json:"id"`
+	PostulationID      uint64    `json:"postulation_id"`
+	JobOfferID         uint64    `json:"job_offer_id"`
+	CompanyID          uint64    `json:"company_id"`
+	ClarityRating      uint8     `json:"clarity_rating"`
+	TransparencyRating uint8     `json:"transparency_rating"`
+	ResponseTimeRating uint8     `json:"response_time_rating"`
+	FeedbackRating     uint8     `json:"feedback_rating"`
+	OverallScore       float64   `json:"overall_score"`
+	Comment            string    `json:"comment,omitempty"`
+	CreatedAt          time.Time `json:"created_at"`
+}
+
+type CompanyTransparencyResponse struct {
+	CompanyID                  uint64   `json:"company_id"`
+	TotalReviews               int64    `json:"total_reviews"`
+	HasEnoughReviews           bool     `json:"has_enough_reviews"`
+	AvgClarity                 *float64 `json:"avg_clarity,omitempty"`
+	AvgTransparency            *float64 `json:"avg_transparency,omitempty"`
+	AvgResponseTime            *float64 `json:"avg_response_time,omitempty"`
+	AvgFeedback                *float64 `json:"avg_feedback,omitempty"`
+	OverallRating              *float64 `json:"overall_rating,omitempty"`
+	TotalPostulationsEvaluated int64    `json:"total_postulations_evaluated"`
+	ResponseRate               float64  `json:"response_rate"`
+	AvgResponseHours           *float64 `json:"avg_response_hours,omitempty"`
+}
+
 type CandidateEligibility struct {
 	ProfileID         uint64
 	CandidateType     string
@@ -175,6 +214,7 @@ type PostulationStateSnapshot struct {
 	CompanyID  uint64
 	StatusID   uint64
 	StatusName string
+	CreatedAt  time.Time
 }
 
 type Repository interface {
@@ -193,6 +233,9 @@ type Repository interface {
 	UpdateStatus(ctx context.Context, postulationID uint64, data map[string]any) error
 	CreateStatusLog(ctx context.Context, entry *models.PostulationStatusLog) error
 	ListStatusLogs(ctx context.Context, postulationID uint64, offset int, limit int) ([]PostulationStatusLogItem, int64, error)
+	ExistsReviewByPostulationID(ctx context.Context, postulationID uint64) (bool, error)
+	CreateReview(ctx context.Context, review *models.PostulationReview) error
+	GetCompanyTransparency(ctx context.Context, companyID uint64) (*CompanyTransparencyResponse, error)
 	ListByAuthID(ctx context.Context, authID uint64, statusID uint64, offset int, limit int) ([]MyPostulationItem, int64, error)
 	ListByOfferID(ctx context.Context, offerID uint64, statusID uint64, search string, sortBy string, offset int, limit int) ([]OfferApplicantItem, int64, error)
 }
@@ -204,6 +247,35 @@ type Service interface {
 	GetOfferPostulations(ctx context.Context, recruiterAuthID uint64, offerID uint64, statusID uint64, search string, sortBy string, page int, pageSize int) (*PaginatedOfferApplicants, error)
 	ReviewPostulation(ctx context.Context, recruiterAuthID uint64, postulationID uint64, input ReviewPostulationInput) error
 	GetStatusLogs(ctx context.Context, actorAuthID uint64, postulationID uint64, page int, pageSize int) (*PaginatedStatusLogs, error)
+	SubmitReview(ctx context.Context, authID uint64, postulationID uint64, input SubmitPostulationReviewInput) (*PostulationReviewResponse, error)
+	GetCompanyTransparency(ctx context.Context, companyID uint64) (*CompanyTransparencyResponse, error)
+}
+
+func NewPostulationReview(postulationID uint64, jobOfferID uint64, companyID uint64, authID uint64, input SubmitPostulationReviewInput) (*models.PostulationReview, error) {
+	if postulationID == 0 || jobOfferID == 0 || companyID == 0 || authID == 0 {
+		return nil, errorsx.BadRequest("Parámetros de evaluación inválidos")
+	}
+	ratings := []uint8{input.ClarityRating, input.TransparencyRating, input.ResponseTimeRating, input.FeedbackRating}
+	var sum float64
+	for _, r := range ratings {
+		if r < 1 || r > 5 {
+			return nil, errorsx.BadRequest("Cada calificación debe estar entre 1 y 5")
+		}
+		sum += float64(r)
+	}
+	overall := float64(int((sum/4.0)*100+0.5)) / 100.0
+	return &models.PostulationReview{
+		PostulationID:      postulationID,
+		JobOfferID:         jobOfferID,
+		CompanyID:          companyID,
+		AuthID:             authID,
+		ClarityRating:      input.ClarityRating,
+		TransparencyRating: input.TransparencyRating,
+		ResponseTimeRating: input.ResponseTimeRating,
+		FeedbackRating:     input.FeedbackRating,
+		OverallScore:       overall,
+		Comment:            strings.TrimSpace(input.Comment),
+	}, nil
 }
 
 func NewPostulationStatusLog(postulationID uint64, fromStatusID *uint64, toStatusID uint64, reviewedByID uint64, comment string) (*models.PostulationStatusLog, error) {

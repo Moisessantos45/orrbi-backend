@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
 	"orrbi/internal/shared/helper"
@@ -690,4 +691,89 @@ func (r *PostgresRepository) FindSimilarOffersByCompany(ctx context.Context, off
 		return nil, helper.TranslateDBError(err)
 	}
 	return items, nil
+}
+
+func (r *PostgresRepository) EvaluateOfferVectorBenchmark(ctx context.Context, offerID uint64) (VectorBenchmarkResult, error) {
+	var row struct {
+		GoodCount int64
+		BadCount  int64
+		SimGood   *float64
+		SimBad    *float64
+	}
+
+	sql := `
+		WITH offer_ratings AS (
+			SELECT
+				pr.job_offer_id,
+				COUNT(*) AS review_count,
+				AVG(pr.overall_score) AS avg_score
+			FROM postulation_reviews pr
+			GROUP BY pr.job_offer_id
+			HAVING COUNT(*) >= ?
+		),
+		good_top AS (
+			SELECT jov.embedding
+			FROM offer_ratings r
+			JOIN job_offer_vectors jov ON jov.job_offer_id = r.job_offer_id
+			WHERE r.avg_score >= 3.8
+			  AND jov.embedding IS NOT NULL
+			  AND r.job_offer_id <> ?
+			ORDER BY r.avg_score DESC, r.review_count DESC
+			LIMIT 20
+		),
+		bad_bottom AS (
+			SELECT jov.embedding
+			FROM offer_ratings r
+			JOIN job_offer_vectors jov ON jov.job_offer_id = r.job_offer_id
+			WHERE r.avg_score <= 2.5
+			  AND jov.embedding IS NOT NULL
+			  AND r.job_offer_id <> ?
+			ORDER BY r.avg_score ASC, r.review_count DESC
+			LIMIT 20
+		),
+		good_centroid AS (
+			SELECT COUNT(*) AS cnt, AVG(embedding) AS vec FROM good_top
+		),
+		bad_centroid AS (
+			SELECT COUNT(*) AS cnt, AVG(embedding) AS vec FROM bad_bottom
+		),
+		target AS (
+			SELECT embedding FROM job_offer_vectors WHERE job_offer_id = ?
+		)
+		SELECT
+			COALESCE(gc.cnt, 0) AS good_count,
+			COALESCE(bc.cnt, 0) AS bad_count,
+			CASE
+				WHEN t.embedding IS NOT NULL AND gc.vec IS NOT NULL
+				THEN ROUND((1.0 - (t.embedding <=> gc.vec))::numeric, 4)::float8
+			END AS sim_good,
+			CASE
+				WHEN t.embedding IS NOT NULL AND bc.vec IS NOT NULL
+				THEN ROUND((1.0 - (t.embedding <=> bc.vec))::numeric, 4)::float8
+			END AS sim_bad
+		FROM good_centroid gc
+		CROSS JOIN bad_centroid bc
+		LEFT JOIN target t ON TRUE
+	`
+
+	if err := r.db.WithContext(ctx).Raw(sql, MinReviewsPerBenchmarkOffer, offerID, offerID, offerID).Find(&row).Error; err != nil {
+		return VectorBenchmarkResult{}, helper.TranslateDBError(err)
+	}
+
+	res := VectorBenchmarkResult{
+		GoodSampleCount:   row.GoodCount,
+		BadSampleCount:    row.BadCount,
+		SimilarityToBest:  row.SimGood,
+		SimilarityToWorst: row.SimBad,
+	}
+
+	if row.GoodCount >= MinBenchmarkOffersPerGroup && row.BadCount >= MinBenchmarkOffersPerGroup && row.SimGood != nil && row.SimBad != nil {
+		res.BenchmarkActive = true
+		rawScore := 50.0 + (*row.SimGood-*row.SimBad)*250.0
+		clamped := math.Max(0.0, math.Min(100.0, rawScore))
+		rounded := math.Round(clamped*100) / 100
+		res.VectorScore = &rounded
+	}
+
+	return res, nil
 }

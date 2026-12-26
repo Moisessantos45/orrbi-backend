@@ -187,3 +187,54 @@ func (h *Handler) GetStatusLogs(c *gin.Context) {
 		"success":  true,
 	})
 }
+
+func (h *Handler) SubmitReview(c *gin.Context) {
+	_, authID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	postulationID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || postulationID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de postulación inválido"))
+		return
+	}
+
+	var req SubmitPostulationReviewInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+
+	created, err := h.s.SubmitReview(c.Request.Context(), authID, postulationID, req)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{
+		"message": "Evaluación registrada exitosamente",
+		"data":    created,
+		"success": true,
+	})
+}
+
+func (h *Handler) GetCompanyTransparency(c *gin.Context) {
+	companyID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || companyID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de empresa inválido"))
+		return
+	}
+
+	data, err := h.s.GetCompanyTransparency(c.Request.Context(), companyID)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Métricas de transparencia obtenidas exitosamente",
+		"data":    data,
+		"success": true,
+	})
+}

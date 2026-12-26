@@ -75,3 +75,65 @@ func TestSuggestSkillsAvoidsGoInsideGoogle(t *testing.T) {
 		t.Fatalf("no debió detectar 'Go' dentro de 'Google' ni 'algoritmos', obtuvo %+v", got)
 	}
 }
+
+func TestEvaluateJobOfferObjectiveCompleteVsIncomplete(t *testing.T) {
+	salary := 20000.0
+	show := true
+	start := "09:00"
+	end := "18:00"
+
+	complete := EvaluateJobOfferObjective(EvaluateJobOfferInput{
+		Title:            "Desarrollador Backend Go Junior",
+		Description:      "Buscamos estudiante de últimos semestres o egresado para desarrollar microservicios en Go, optimizar consultas PostgreSQL y colaborar en revisiones de código.",
+		SalaryMin:        &salary,
+		ShowSalary:       &show,
+		StartTime:        &start,
+		EndTime:          &end,
+		Responsibilities: "Diseño de endpoints REST, pruebas unitarias, mantenimiento de base de datos.",
+		SkillsRequired:   "Go, PostgreSQL, Docker, Git",
+		Benefits:         "Prestaciones de ley, vales de despensa, esquema híbrido.",
+	}, "híbrido")
+
+	if complete.FinalScore != 100 || complete.Status != ViabilityStatusApprovable || complete.WouldAutoReject {
+		t.Fatalf("esperaba 100/aprobable/false, obtuvo score=%.2f status=%s autoReject=%v", complete.FinalScore, complete.Status, complete.WouldAutoReject)
+	}
+
+	incomplete := EvaluateJobOfferObjective(EvaluateJobOfferInput{
+		Title:       "Vacante",
+		Description: "Se busca personal",
+	}, "presencial")
+
+	if incomplete.FinalScore >= 40 || !incomplete.WouldAutoReject || len(incomplete.Feedback) == 0 {
+		t.Fatalf("esperaba score<40 y autoReject=true con feedback, obtuvo score=%.2f autoReject=%v feedback=%v", incomplete.FinalScore, incomplete.WouldAutoReject, incomplete.Feedback)
+	}
+}
+
+func TestApplyVectorBenchmarkBlendsScores(t *testing.T) {
+	salary := 18000.0
+	show := true
+	eval := EvaluateJobOfferObjective(EvaluateJobOfferInput{
+		Title:            "Ingeniero de Software",
+		Description:      "Desarrollo de sistemas web internos para la operación logística con seguimiento continuo y documentación técnica.",
+		SalaryMin:        &salary,
+		ShowSalary:       &show,
+		Responsibilities: "Construir módulos backend y participar en despliegues semanales.",
+		SkillsRequired:   "Go, PostgreSQL, Docker",
+		Benefits:         "Seguro de gastos médicos y capacitación.",
+	}, ModalityRemote)
+
+	vecScore := 25.0
+	simBest := 0.45
+	simWorst := 0.55
+	ApplyVectorBenchmark(eval, VectorBenchmarkResult{
+		BenchmarkActive:   true,
+		GoodSampleCount:   12,
+		BadSampleCount:    10,
+		SimilarityToBest:  &simBest,
+		SimilarityToWorst: &simWorst,
+		VectorScore:       &vecScore,
+	})
+
+	if eval.FinalScore >= eval.ObjectiveScore {
+		t.Fatalf("esperaba que el benchmark vectorial bajo redujera final_score (obj=%.2f, final=%.2f)", eval.ObjectiveScore, eval.FinalScore)
+	}
+}

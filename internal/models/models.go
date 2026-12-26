@@ -504,6 +504,28 @@ type PostulationStatusLog struct {
 	ReviewedBy  Auth               `json:"-" gorm:"foreignKey:ReviewedByID"`
 }
 
+type PostulationReview struct {
+	ID                 uint64  `json:"id" gorm:"primaryKey"`
+	PostulationID      uint64  `json:"postulation_id" gorm:"not null;uniqueIndex"`
+	JobOfferID         uint64  `json:"job_offer_id" gorm:"not null;index"`
+	CompanyID          uint64  `json:"company_id" gorm:"not null;index"`
+	AuthID             uint64  `json:"auth_id" gorm:"not null;index"`
+	ClarityRating      uint8   `json:"clarity_rating" gorm:"not null"`
+	TransparencyRating uint8   `json:"transparency_rating" gorm:"not null"`
+	ResponseTimeRating uint8   `json:"response_time_rating" gorm:"not null"`
+	FeedbackRating     uint8   `json:"feedback_rating" gorm:"not null"`
+	OverallScore       float64 `json:"overall_score" gorm:"type:decimal(3,2);not null;index"`
+	Comment            string  `json:"comment" gorm:"type:text"`
+
+	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+
+	Postulation Postulation `json:"-" gorm:"foreignKey:PostulationID"`
+	JobOffer    JobOffer    `json:"-" gorm:"foreignKey:JobOfferID"`
+	Company     Company     `json:"-" gorm:"foreignKey:CompanyID"`
+	Auth        Auth        `json:"-" gorm:"foreignKey:AuthID"`
+}
+
 type Skill struct {
 	ID       uint64 `json:"id" gorm:"primaryKey"`
 	Name     string `json:"name" gorm:"size:100;uniqueIndex;not null"`
@@ -616,4 +638,5 @@ var Models = []any{
 	&StatusPostulation{},
 	&Postulation{},
 	&PostulationStatusLog{},
+	&PostulationReview{},
 }

@@ -2,10 +2,13 @@ package joboffer
 
 import (
 	"context"
+	"math"
 	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
+	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -29,6 +32,13 @@ const (
 
 	DefaultSimilarThreshold = 0.92
 	DefaultSimilarLimit     = 5
+
+	DefaultAutoRejectMinScore   = 40.0
+	ViabilityStatusApprovable   = "aprobable"
+	ViabilityStatusNeedsWork    = "requiere_mejoras"
+	ViabilityStatusRejectable   = "rechazable"
+	MinBenchmarkOffersPerGroup  = 5
+	MinReviewsPerBenchmarkOffer = 3
 )
 
 var timeHHMMRegex = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
@@ -273,12 +283,52 @@ type SimilarJobOfferItem struct {
 	Title           string    `json:"title"`
 	StatusName      string    `json:"status_name"`
 	Similarity      float64   `json:"similarity"`
-	PublicationDate   time.Time `json:"publication_date"`
-	ExpirationDate    time.Time `json:"expiration_date"`
-	IsSaved           bool      `json:"is_saved"`
-	HasApplied        bool      `json:"has_applied"`
-	PostulationStatus string    `json:"postulation_status"`
-	CreatedAt         time.Time `json:"created_at"`
+	PublicationDate time.Time `json:"publication_date"`
+	ExpirationDate  time.Time `json:"expiration_date"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+type EvaluateJobOfferInput struct {
+	JobModalityID    uint64            `json:"job_modality_id"`
+	Title            string            `json:"title"`
+	Description      string            `json:"description"`
+	SalaryMin        *float64          `json:"salary_min,omitempty"`
+	SalaryMax        *float64          `json:"salary_max,omitempty"`
+	ShowSalary       *bool             `json:"show_salary,omitempty"`
+	StartTime        *string           `json:"start_time,omitempty"`
+	EndTime          *string           `json:"end_time,omitempty"`
+	Responsibilities string            `json:"responsibilities"`
+	SkillsRequired   string            `json:"skills_required"`
+	Benefits         string            `json:"benefits"`
+	Skills           []OfferSkillInput `json:"skills,omitempty"`
+}
+
+type ViabilityCheckItem struct {
+	Key       string  `json:"key"`
+	Label     string  `json:"label"`
+	Passed    bool    `json:"passed"`
+	Points    float64 `json:"points"`
+	MaxPoints float64 `json:"max_points"`
+}
+
+type VectorBenchmarkResult struct {
+	BenchmarkActive   bool     `json:"benchmark_active"`
+	GoodSampleCount   int64    `json:"good_sample_count"`
+	BadSampleCount    int64    `json:"bad_sample_count"`
+	SimilarityToBest  *float64 `json:"similarity_to_best,omitempty"`
+	SimilarityToWorst *float64 `json:"similarity_to_worst,omitempty"`
+	VectorScore       *float64 `json:"vector_score,omitempty"`
+}
+
+type JobOfferViabilityResponse struct {
+	ObjectiveScore      float64                `json:"objective_score"`
+	FinalScore          float64                `json:"final_score"`
+	Status              string                 `json:"status"`
+	AutoRejectThreshold float64                `json:"auto_reject_threshold"`
+	WouldAutoReject     bool                   `json:"would_auto_reject"`
+	Checks              []ViabilityCheckItem   `json:"checks"`
+	Feedback            []string               `json:"feedback"`
+	VectorBenchmark     *VectorBenchmarkResult `json:"vector_benchmark,omitempty"`
 }
 
 type CompanyMembership struct {
@@ -324,6 +374,7 @@ type Repository interface {
 	DeleteLanguage(ctx context.Context, offerID uint64, languageID uint64) error
 	ListActiveSkills(ctx context.Context) ([]ActiveSkillItem, error)
 	FindSimilarOffersByCompany(ctx context.Context, offerID uint64, companyID uint64, threshold float64, limit int) ([]SimilarJobOfferItem, error)
+	EvaluateOfferVectorBenchmark(ctx context.Context, offerID uint64) (VectorBenchmarkResult, error)
 }
 
 type Service interface {
@@ -346,6 +397,8 @@ type Service interface {
 	RemoveLanguage(ctx context.Context, authID uint64, offerID uint64, languageID uint64) error
 	SuggestSkills(ctx context.Context, input SuggestSkillsInput) ([]SuggestedSkillItem, error)
 	GetSimilarForStaff(ctx context.Context, actorAuthID uint64, offerID uint64, threshold float64) ([]SimilarJobOfferItem, error)
+	EvaluateDraft(ctx context.Context, input EvaluateJobOfferInput) (*JobOfferViabilityResponse, error)
+	GetViabilityForStaff(ctx context.Context, actorAuthID uint64, offerID uint64) (*JobOfferViabilityResponse, error)
 }
 
 func IsStaffRole(role string) bool {
@@ -787,4 +840,134 @@ func SuggestSkillsFromCatalog(input SuggestSkillsInput, catalog []ActiveSkillIte
 	})
 
 	return results
+}
+
+func AutoRejectMinScore() float64 {
+	raw := strings.TrimSpace(os.Getenv("OFFER_AUTO_REJECT_MIN_SCORE"))
+	if raw == "" {
+		return DefaultAutoRejectMinScore
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return DefaultAutoRejectMinScore
+	}
+	if v < 0 {
+		return 0
+	}
+	if v > 100 {
+		return 100
+	}
+	return v
+}
+
+func classifyViabilityStatus(score float64, threshold float64) (string, bool) {
+	wouldReject := threshold > 0 && score < threshold
+	if wouldReject || score < 40 {
+		return ViabilityStatusRejectable, wouldReject
+	}
+	if score < 70 {
+		return ViabilityStatusNeedsWork, false
+	}
+	return ViabilityStatusApprovable, false
+}
+
+func EvaluateJobOfferObjective(input EvaluateJobOfferInput, modalityName string) *JobOfferViabilityResponse {
+	checks := make([]ViabilityCheckItem, 0, 6)
+	feedback := make([]string, 0)
+	var total float64
+
+	showSalary := true
+	if input.ShowSalary != nil {
+		showSalary = *input.ShowSalary
+	}
+	hasSalary := showSalary && ((input.SalaryMin != nil && *input.SalaryMin > 0) || (input.SalaryMax != nil && *input.SalaryMax > 0))
+	if hasSalary {
+		total += 20
+		checks = append(checks, ViabilityCheckItem{Key: "salary", Label: "Salario transparente", Passed: true, Points: 20, MaxPoints: 20})
+	} else {
+		checks = append(checks, ViabilityCheckItem{Key: "salary", Label: "Salario transparente", Passed: false, Points: 0, MaxPoints: 20})
+		feedback = append(feedback, "Incluye y muestra un rango salarial claro para aumentar las postulaciones y la transparencia")
+	}
+
+	descLen := utf8.RuneCountInString(strings.TrimSpace(input.Description))
+	switch {
+	case descLen >= 120:
+		total += 20
+		checks = append(checks, ViabilityCheckItem{Key: "description", Label: "Descripción detallada", Passed: true, Points: 20, MaxPoints: 20})
+	case descLen >= 50:
+		total += 10
+		checks = append(checks, ViabilityCheckItem{Key: "description", Label: "Descripción detallada", Passed: false, Points: 10, MaxPoints: 20})
+		feedback = append(feedback, "Amplía la descripción del puesto (mínimo 120 caracteres) explicando objetivos y contexto del rol")
+	default:
+		checks = append(checks, ViabilityCheckItem{Key: "description", Label: "Descripción detallada", Passed: false, Points: 0, MaxPoints: 20})
+		feedback = append(feedback, "La descripción es demasiado breve; detalla el propósito del puesto en al menos 120 caracteres")
+	}
+
+	respLen := utf8.RuneCountInString(strings.TrimSpace(input.Responsibilities))
+	if respLen >= 40 {
+		total += 20
+		checks = append(checks, ViabilityCheckItem{Key: "responsibilities", Label: "Responsabilidades claras", Passed: true, Points: 20, MaxPoints: 20})
+	} else {
+		checks = append(checks, ViabilityCheckItem{Key: "responsibilities", Label: "Responsabilidades claras", Passed: false, Points: 0, MaxPoints: 20})
+		feedback = append(feedback, "Especifica las responsabilidades y actividades principales del puesto")
+	}
+
+	benefitsLen := utf8.RuneCountInString(strings.TrimSpace(input.Benefits))
+	if benefitsLen >= 20 {
+		total += 15
+		checks = append(checks, ViabilityCheckItem{Key: "benefits", Label: "Beneficios y prestaciones", Passed: true, Points: 15, MaxPoints: 15})
+	} else {
+		checks = append(checks, ViabilityCheckItem{Key: "benefits", Label: "Beneficios y prestaciones", Passed: false, Points: 0, MaxPoints: 15})
+		feedback = append(feedback, "Indica los beneficios, prestaciones o aprendizajes que ofrece la empresa")
+	}
+
+	hasSkills := len(input.Skills) >= 2 || utf8.RuneCountInString(strings.TrimSpace(input.SkillsRequired)) >= 15
+	if hasSkills {
+		total += 15
+		checks = append(checks, ViabilityCheckItem{Key: "skills", Label: "Habilidades requeridas", Passed: true, Points: 15, MaxPoints: 15})
+	} else {
+		checks = append(checks, ViabilityCheckItem{Key: "skills", Label: "Habilidades requeridas", Passed: false, Points: 0, MaxPoints: 15})
+		feedback = append(feedback, "Agrega al menos 2 habilidades requeridas para mejorar el match con candidatos")
+	}
+
+	hasSchedule := (input.StartTime != nil && strings.TrimSpace(*input.StartTime) != "" && input.EndTime != nil && strings.TrimSpace(*input.EndTime) != "") ||
+		strings.EqualFold(strings.TrimSpace(modalityName), ModalityRemote)
+	if hasSchedule {
+		total += 10
+		checks = append(checks, ViabilityCheckItem{Key: "schedule", Label: "Horario o modalidad remota", Passed: true, Points: 10, MaxPoints: 10})
+	} else {
+		checks = append(checks, ViabilityCheckItem{Key: "schedule", Label: "Horario o modalidad remota", Passed: false, Points: 0, MaxPoints: 10})
+		feedback = append(feedback, "Especifica el horario laboral esperado (hora de entrada y salida)")
+	}
+
+	threshold := AutoRejectMinScore()
+	score := math.Round(total*100) / 100
+	status, wouldReject := classifyViabilityStatus(score, threshold)
+
+	return &JobOfferViabilityResponse{
+		ObjectiveScore:      score,
+		FinalScore:          score,
+		Status:              status,
+		AutoRejectThreshold: threshold,
+		WouldAutoReject:     wouldReject,
+		Checks:              checks,
+		Feedback:            feedback,
+	}
+}
+
+func ApplyVectorBenchmark(eval *JobOfferViabilityResponse, bench VectorBenchmarkResult) {
+	if eval == nil {
+		return
+	}
+	eval.VectorBenchmark = &bench
+	if !bench.BenchmarkActive || bench.VectorScore == nil {
+		return
+	}
+
+	blended := math.Round((0.60*eval.ObjectiveScore+0.40*(*bench.VectorScore))*100) / 100
+	eval.FinalScore = blended
+	eval.Status, eval.WouldAutoReject = classifyViabilityStatus(blended, eval.AutoRejectThreshold)
+	if *bench.VectorScore < 40 {
+		eval.Feedback = append(eval.Feedback, "La redacción de la vacante se asemeja a ofertas con baja evaluación histórica; revisa claridad y expectativas del puesto")
+	}
 }
