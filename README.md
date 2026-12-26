@@ -2,6 +2,14 @@
 
 API REST desarrollada en **Go** para conectar a **estudiantes, egresados y candidatos externos** con **empresas validadas por la universidad**, incorporando recomendación híbrida con vectores semánticos (`pgvector`), geolocalización (`PostGIS`), seguimiento transparente de postulaciones, evaluación de viabilidad de vacantes, generación de CV en PDF (`Typst` / `LaTeX`) y analíticas institucionales.
 
+## Ecosistema del Proyecto
+
+| Componente | Repositorio | Descripción |
+| :--- | :--- | :--- |
+| **Backend (este repo)** | `orrbi` | API REST en Go (Gin, GORM, PostgreSQL + PostGIS + pgvector, Redis) |
+| **Frontend** | [Moisessantos45/orrbi-frontend](https://github.com/Moisessantos45/orrbi-frontend) | Interfaz web para candidatos, empresas y personal universitario |
+| **Microservicio de Embeddings** | [Moisessantos45/gen-vec](https://github.com/Moisessantos45/gen-vec) | Servicio en Python (`PHYTON_API`) encargado de generar vectores semánticos de 384 dimensiones (`/embed`) |
+
 ---
 
 ## El Problema
@@ -128,7 +136,7 @@ orrbi/
 | **Caché y Colas** | Redis (`go-redis/v9`) — caché de catálogos/perfiles/analíticas, sesiones, rate limit y **Redis Streams** |
 | **Seguridad y Auth** | PASETO v2 (`o1egl/paseto`), `bcrypt`, 2FA TOTP (`gotp`), `gin-helmet`, CORS |
 | **Generación de Documentos** | **Typst** (habilitado por defecto) y **LaTeX / `pdflatex`** (opcional), `bubblewrap` en Linux |
-| **Embeddings** | Microservicio externo en Python (`PHYTON_API`) consumido de forma asíncrona |
+| **Embeddings** | Microservicio externo en Python ([gen-vec](https://github.com/Moisessantos45/gen-vec), variable `PHYTON_API`) consumido de forma asíncrona |
 | **Notificaciones** | `resend-go` (pool de workers asíncrono `utils.Mailer`) |
 
 ---
@@ -140,7 +148,7 @@ orrbi/
 - **PostgreSQL 15+** con extensiones `postgis` y `vector` (`pgvector`) habilitadas en la base de datos.
 - **Redis 6+**
 - **Typst** (`typst` en Linux o `typst.exe` en Windows) para el generador de CV.
-- *(Opcional)* Microservicio de embeddings (`PHYTON_API`) exponiendo `POST /embed`.
+- *(Opcional)* Microservicio de embeddings [gen-vec](https://github.com/Moisessantos45/gen-vec) (`PHYTON_API`) exponiendo `POST /embed`.
 
 ### 2. Variables de entorno (`.env`)
 
