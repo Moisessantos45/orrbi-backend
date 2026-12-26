@@ -139,9 +139,17 @@ func (uc *UseCase) GetMyPostulations(ctx context.Context, authID uint64, statusI
 		return nil, errorsx.BadRequest("Página fuera de rango")
 	}
 
+	now := time.Now()
 	for i := range items {
 		if items[i].CompanyLogoSlug != "" {
 			items[i].CompanyLogoURL = utils.BuildEvidenceURL(items[i].CompanyLogoSlug)
+		}
+		if !items[i].HasReviewed {
+			items[i].CanReview = CanReviewPostulation(PostulationStateSnapshot{
+				StatusName:          items[i].StatusName,
+				OfferStatusName:     items[i].OfferStatusName,
+				OfferExpirationDate: items[i].OfferExpirationDate,
+			}, now)
 		}
 	}
 

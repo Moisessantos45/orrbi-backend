@@ -433,9 +433,16 @@ func (r *PostgresRepository) ListByAuthID(ctx context.Context, authID uint64, st
 		postulations.rating,
 		postulations.accepted_at,
 		postulations.rejected_at,
+		status_job_offers.name AS offer_status_name,
+		job_offers.expiration_date AS offer_expiration_date,
+		EXISTS (
+			SELECT 1 FROM postulation_reviews pr
+			WHERE pr.postulation_id = postulations.id
+		) AS has_reviewed,
 		postulations.created_at
 	`).
 		Joins("JOIN job_offers ON job_offers.id = postulations.job_offer_id").
+		Joins("JOIN status_job_offers ON status_job_offers.id = job_offers.status_job_offer_id").
 		Joins("JOIN companies ON companies.id = job_offers.company_id").
 		Joins("LEFT JOIN files AS logo_files ON logo_files.id = companies.logo_id").
 		Joins("JOIN status_postulations ON status_postulations.id = postulations.status_postulation_id").

@@ -97,9 +97,13 @@ type MyPostulationItem struct {
 	ReviewNotes     string     `json:"review_notes,omitempty"`
 	RejectReason    string     `json:"reject_reason,omitempty"`
 	Rating          *int       `json:"rating,omitempty"`
-	AcceptedAt      *time.Time `json:"accepted_at,omitempty"`
-	RejectedAt      *time.Time `json:"rejected_at,omitempty"`
-	CreatedAt       time.Time  `json:"created_at"`
+	AcceptedAt          *time.Time `json:"accepted_at,omitempty"`
+	RejectedAt          *time.Time `json:"rejected_at,omitempty"`
+	OfferStatusName     string     `json:"offer_status_name"`
+	OfferExpirationDate time.Time  `json:"offer_expiration_date"`
+	HasReviewed         bool       `json:"has_reviewed"`
+	CanReview           bool       `json:"can_review" gorm:"-"`
+	CreatedAt           time.Time  `json:"created_at"`
 }
 
 type PaginatedMyPostulations struct {
