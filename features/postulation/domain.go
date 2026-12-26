@@ -17,13 +17,13 @@ const (
 	StatusWithdrawn = "retirada"
 
 	StatusJobOfferPublished = "publicada"
+	StatusJobOfferClosed    = "cerrada"
 	InteractionActionApply  = "apply"
 
 	SortRecent = "recent"
 	SortMatch  = "match"
 
 	MinReviewsForPublicRating = 3
-	MinDaysToReviewPending    = 7
 )
 
 type ApplyInput struct {
@@ -208,13 +208,15 @@ type OfferApplySnapshot struct {
 }
 
 type PostulationStateSnapshot struct {
-	ID         uint64
-	AuthID     uint64
-	JobOfferID uint64
-	CompanyID  uint64
-	StatusID   uint64
-	StatusName string
-	CreatedAt  time.Time
+	ID                  uint64
+	AuthID              uint64
+	JobOfferID          uint64
+	CompanyID           uint64
+	StatusID            uint64
+	StatusName          string
+	OfferStatusName     string
+	OfferExpirationDate time.Time
+	CreatedAt           time.Time
 }
 
 type Repository interface {
@@ -331,6 +333,21 @@ func IsRecruiterReviewStatus(statusName string) bool {
 	default:
 		return false
 	}
+}
+
+func CanReviewPostulation(state PostulationStateSnapshot, now time.Time) bool {
+	status := strings.ToLower(strings.TrimSpace(state.StatusName))
+	if status == StatusWithdrawn {
+		return false
+	}
+	if status == StatusAccepted || status == StatusRejected {
+		return true
+	}
+	if strings.ToLower(strings.TrimSpace(state.OfferStatusName)) == StatusJobOfferClosed {
+		return true
+	}
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	return !state.OfferExpirationDate.IsZero() && state.OfferExpirationDate.Before(today)
 }
 
 func ValidateRating(rating *int) error {

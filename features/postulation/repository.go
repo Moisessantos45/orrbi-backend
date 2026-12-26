@@ -162,8 +162,10 @@ func (r *PostgresRepository) GetStateByID(ctx context.Context, postulationID uin
 		JobOfferID uint64 `gorm:"column:job_offer_id"`
 		CompanyID  uint64 `gorm:"column:company_id"`
 		StatusID   uint64 `gorm:"column:status_postulation_id"`
-		StatusName string    `gorm:"column:status_name"`
-		CreatedAt  time.Time `gorm:"column:created_at"`
+		StatusName          string    `gorm:"column:status_name"`
+		OfferStatusName     string    `gorm:"column:offer_status_name"`
+		OfferExpirationDate time.Time `gorm:"column:offer_expiration_date"`
+		CreatedAt           time.Time `gorm:"column:created_at"`
 	}
 	err := r.db.WithContext(ctx).
 		Table("postulations").
@@ -174,9 +176,12 @@ func (r *PostgresRepository) GetStateByID(ctx context.Context, postulationID uin
 			job_offers.company_id,
 			postulations.status_postulation_id,
 			status_postulations.name AS status_name,
+			status_job_offers.name AS offer_status_name,
+			job_offers.expiration_date AS offer_expiration_date,
 			postulations.created_at
 		`).
 		Joins("JOIN job_offers ON job_offers.id = postulations.job_offer_id").
+		Joins("JOIN status_job_offers ON status_job_offers.id = job_offers.status_job_offer_id").
 		Joins("JOIN status_postulations ON status_postulations.id = postulations.status_postulation_id").
 		Where("postulations.id = ? AND postulations.deleted_at IS NULL", postulationID).
 		Take(&row).Error
@@ -187,13 +192,15 @@ func (r *PostgresRepository) GetStateByID(ctx context.Context, postulationID uin
 		return nil, helper.TranslateDBError(err)
 	}
 	return &PostulationStateSnapshot{
-		ID:         row.ID,
-		AuthID:     row.AuthID,
-		JobOfferID: row.JobOfferID,
-		CompanyID:  row.CompanyID,
-		StatusID:   row.StatusID,
-		StatusName: row.StatusName,
-		CreatedAt:  row.CreatedAt,
+		ID:                  row.ID,
+		AuthID:              row.AuthID,
+		JobOfferID:          row.JobOfferID,
+		CompanyID:           row.CompanyID,
+		StatusID:            row.StatusID,
+		StatusName:          row.StatusName,
+		OfferStatusName:     row.OfferStatusName,
+		OfferExpirationDate: row.OfferExpirationDate,
+		CreatedAt:           row.CreatedAt,
 	}, nil
 }
 

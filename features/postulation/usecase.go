@@ -434,8 +434,8 @@ func (uc *UseCase) SubmitReview(ctx context.Context, authID uint64, postulationI
 	if status == StatusWithdrawn {
 		return nil, errorsx.BadRequest("No puedes evaluar una postulación retirada")
 	}
-	if status == StatusPending && time.Since(state.CreatedAt) < time.Duration(MinDaysToReviewPending)*24*time.Hour {
-		return nil, errorsx.BadRequest("Podrás evaluar el proceso una vez que la empresa responda o tras 7 días desde tu postulación")
+	if !CanReviewPostulation(*state, time.Now()) {
+		return nil, errorsx.BadRequest("Solo puedes evaluar el proceso cuando tu postulación haya finalizado (aceptada o rechazada) o cuando la vacante cierre o expire")
 	}
 
 	exists, err := uc.repo.ExistsReviewByPostulationID(ctx, postulationID)
