@@ -563,13 +563,14 @@ type JobOfferSkill struct {
 }
 
 type CandidateMatch struct {
-	AuthID              uint64           `json:"auth_id" gorm:"primaryKey"` // 1:1 directo con Auth
-	PreferredModalityID *uint64          `json:"preferred_modality_id,omitempty" gorm:"index"`
-	PreferredJobTypeID  *uint64          `json:"preferred_job_type_id,omitempty" gorm:"index"`
-	ExpectedSalary      *float64         `json:"expected_salary,omitempty" gorm:"type:decimal(10,2);index"`
-	ContentHash         string           `json:"-" gorm:"size:64"`
-	BaseVector          *pgvector.Vector `json:"-" gorm:"type:vector(384)"` // CV + Carrera + Skills + Trajectory
-	InterestVector      *pgvector.Vector `json:"-" gorm:"type:vector(384)"` // Dinámico (se actualiza con swipes)
+	AuthID                 uint64           `json:"auth_id" gorm:"primaryKey"`
+	PreferredModalityID    *uint64          `json:"preferred_modality_id,omitempty" gorm:"index"`
+	PreferredJobTypeID     *uint64          `json:"preferred_job_type_id,omitempty" gorm:"index"`
+	ExpectedSalary         *float64         `json:"expected_salary,omitempty" gorm:"type:decimal(10,2);index"`
+	ReceiveRecommendations bool             `json:"receive_recommendations" gorm:"default:false;not null;index"`
+	ContentHash            string           `json:"-" gorm:"size:64"`
+	BaseVector             *pgvector.Vector `json:"-" gorm:"type:vector(384)"`
+	InterestVector         *pgvector.Vector `json:"-" gorm:"type:vector(384)"`
 
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
 
@@ -599,6 +600,16 @@ type JobInteraction struct {
 
 	Auth     Auth     `json:"-" gorm:"foreignKey:AuthID"`
 	JobOffer JobOffer `json:"-" gorm:"foreignKey:JobOfferID"`
+}
+
+type JobRecommendationLog struct {
+	ID         uint64    `json:"id" gorm:"primaryKey"`
+	AuthID     uint64    `json:"auth_id" gorm:"not null;uniqueIndex:idx_rec_log_auth_offer"`
+	JobOfferID uint64    `json:"job_offer_id" gorm:"not null;index;uniqueIndex:idx_rec_log_auth_offer"`
+	SentAt     time.Time `json:"sent_at" gorm:"autoCreateTime;index"`
+
+	Auth     Auth     `json:"-" gorm:"foreignKey:AuthID;constraint:OnDelete:CASCADE"`
+	JobOffer JobOffer `json:"-" gorm:"foreignKey:JobOfferID;constraint:OnDelete:CASCADE"`
 }
 
 var Models = []any{
@@ -635,6 +646,7 @@ var Models = []any{
 	&CandidateMatch{},
 	&JobOfferVector{},
 	&JobInteraction{},
+	&JobRecommendationLog{},
 	&StatusPostulation{},
 	&Postulation{},
 	&PostulationStatusLog{},

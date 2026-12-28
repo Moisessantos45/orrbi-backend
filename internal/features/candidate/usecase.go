@@ -252,7 +252,7 @@ func (uc *UseCase) CompleteProfile(ctx context.Context, authID uint64, input Com
 		return nil, errorsx.BadRequest("Los datos académicos son obligatorios para estudiantes y egresados")
 	}
 
-	match, err := NewCandidateMatch(authID, input.PreferredModalityID, input.PreferredJobTypeID, input.ExpectedSalary)
+	match, err := NewCandidateMatch(authID, input.PreferredModalityID, input.PreferredJobTypeID, input.ExpectedSalary, input.ReceiveRecommendations)
 	if err != nil {
 		return nil, err
 	}

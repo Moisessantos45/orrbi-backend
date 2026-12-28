@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Vacantes recomendadas para ti — Orrbi</title>
+</head>
+<body style="font-family: Arial, Helvetica, sans-serif; background-color: #f4f6f8; margin: 0; padding: 24px; color: #1f2937;">
+  <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; padding: 28px; border: 1px solid #e5e7eb;">
+    <h2 style="margin-top: 0; color: #1d4ed8;">Nuevas vacantes recomendadas para ti</h2>
+    <p>Hola {{.CandidateName}},</p>
+    <p>Encontramos vacantes activas en <strong>Orrbi</strong> con alta afinidad con tu perfil:</p>
+
+    {{range .Offers}}
+    <div style="border: 1px solid #e5e7eb; border-radius: 6px; padding: 16px; margin-bottom: 14px; background-color: #f9fafb;">
+      <div style="font-size: 16px; font-weight: bold; color: #111827;">{{.Title}}</div>
+      <div style="font-size: 14px; color: #4b5563; margin-top: 4px;">{{.CompanyName}} · {{.ModalityName}} · {{.JobTypeName}}</div>
+      {{if .SalaryLabel}}
+      <div style="font-size: 13px; color: #047857; margin-top: 4px;">Salario: {{.SalaryLabel}}</div>
+      {{end}}
+      <div style="font-size: 13px; color: #1d4ed8; font-weight: bold; margin-top: 6px;">Afinidad estimada: {{.MatchPercent}}%</div>
+      <div style="margin-top: 10px;">
+        <a href="{{.URL}}" style="display: inline-block; padding: 8px 14px; background-color: #1d4ed8; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 13px;">Ver vacante</a>
+      </div>
+    </div>
+    {{end}}
+
+    <p style="font-size: 12px; color: #6b7280; margin-top: 24px;">
+      Recibes este correo porque activaste las recomendaciones de vacantes en tu perfil de Orrbi. Puedes desactivarlas en cualquier momento desde la configuración de tu perfil.
+    </p>
+  </div>
+</body>
+</html>

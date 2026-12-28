@@ -81,6 +81,10 @@ func Init() {
 	storageUc = storage.NewUseCase(stRp)
 }
 
+func MatchService() match.Service {
+	return matchUc
+}
+
 func authMiddleware() gin.HandlerFunc {
 	return middleware.AuthMiddleware(maker, config.Rdb)
 }

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -77,4 +78,16 @@ func InitRedis(ctx context.Context) error {
 	fmt.Println("Conexión Redis OK:", pong)
 	Rdb = rdb
 	return nil
+}
+
+func (c RedisConfig) AsynqRedisOptions() *asynq.RedisClientOpt {
+	return &asynq.RedisClientOpt{
+		Addr:         c.Addr(),
+		Password:     c.Password,
+		DB:           c.DB,
+		PoolSize:     20,
+		DialTimeout:  3 * time.Second,
+		ReadTimeout:  1 * time.Second,
+		WriteTimeout: 1 * time.Second,
+	}
 }

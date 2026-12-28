@@ -752,3 +752,191 @@ func (r *PostgresRepository) GetSkillRecommendations(ctx context.Context, authID
 
 	return items, analyzedOffers, nil
 }
+
+func (r *PostgresRepository) CountPublishedActiveOffers(ctx context.Context) (int64, error) {
+	var total int64
+	err := r.db.WithContext(ctx).
+		Table("job_offers jo").
+		Joins("JOIN status_job_offers sjo ON sjo.id = jo.status_job_offer_id").
+		Where("jo.deleted_at IS NULL").
+		Where("sjo.name = ?", StatusJobOfferPublished).
+		Where("jo.expiration_date >= CURRENT_DATE").
+		Count(&total).Error
+	if err != nil {
+		return 0, helper.TranslateDBError(err)
+	}
+	return total, nil
+}
+
+func (r *PostgresRepository) GetDigestCandidatesBatch(ctx context.Context, lastAuthID uint64, batchSize int, topN int, minScore float64) ([]CandidateDigestPayload, uint64, int, error) {
+	var rows []struct {
+		AuthID        uint64
+		Email         string
+		CandidateName string
+		OffersRaw     []byte
+	}
+
+	sql := `
+		WITH candidate_batch AS (
+			SELECT
+				cm.auth_id,
+				a.email,
+				TRIM(CONCAT(COALESCE(cp.first_name, ''), ' ', COALESCE(cp.last_name, ''))) AS candidate_name,
+				cp.candidate_type,
+				COALESCE(cm.interest_vector, cm.base_vector) AS target_vec,
+				cm.preferred_modality_id,
+				cm.preferred_job_type_id,
+				cm.expected_salary
+			FROM candidate_matches cm
+			JOIN candidate_profiles cp ON cp.auth_id = cm.auth_id AND cp.deleted_at IS NULL
+			JOIN auths a ON a.id = cm.auth_id AND a.deleted_at IS NULL AND a.email_confirmed = true
+			JOIN status_users su ON su.id = a.status_user_id AND su.name = ?
+			WHERE cm.receive_recommendations = true
+			  AND cm.auth_id > ?
+			ORDER BY cm.auth_id ASC
+			LIMIT ?
+		)
+		SELECT
+			cb.auth_id,
+			cb.email,
+			cb.candidate_name,
+			COALESCE(
+				(
+					SELECT jsonb_agg(
+						jsonb_build_object(
+							'job_offer_id', ranked.id,
+							'title', ranked.title,
+							'company_name', ranked.company_name,
+							'modality_name', ranked.modality_name,
+							'job_type_name', ranked.job_type_name,
+							'salary_min', ranked.salary_min,
+							'salary_max', ranked.salary_max,
+							'salary_currency', ranked.salary_currency,
+							'show_salary', ranked.show_salary,
+							'match_score', ranked.match_score
+						)
+						ORDER BY ranked.match_score DESC, ranked.id DESC
+					)
+					FROM (
+						SELECT
+							jo.id,
+							jo.title,
+							c.commercial_name AS company_name,
+							jm.name AS modality_name,
+							jt.name AS job_type_name,
+							jo.salary_min,
+							jo.salary_max,
+							jo.salary_currency,
+							jo.show_salary,
+							ROUND((
+								0.55 * (
+									CASE
+										WHEN cb.target_vec IS NOT NULL AND jov.embedding IS NOT NULL
+										THEN GREATEST(0.0, LEAST(1.0, 1.0 - (jov.embedding <=> cb.target_vec)))
+										ELSE 0.5
+									END
+								) +
+								0.30 * COALESCE(
+									(
+										SELECT CASE
+											WHEN SUM(CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END) = 0 THEN 0.5
+											ELSE SUM(CASE WHEN us.id IS NOT NULL THEN (CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END) ELSE 0.0 END)
+												/ SUM(CASE WHEN jos.is_mandatory THEN 2.0 ELSE 1.0 END)
+										END
+										FROM job_offer_skills jos
+										LEFT JOIN user_skills us ON us.skill_id = jos.skill_id AND us.auth_id = cb.auth_id
+										WHERE jos.job_offer_id = jo.id
+									),
+									0.5
+								) +
+								0.15 * (
+									(
+										(CASE WHEN cb.preferred_modality_id IS NULL THEN 0.5 WHEN cb.preferred_modality_id = jo.job_modality_id THEN 1.0 ELSE 0.0 END) +
+										(CASE WHEN cb.preferred_job_type_id IS NULL THEN 0.5 WHEN cb.preferred_job_type_id = jo.job_type_id THEN 1.0 ELSE 0.0 END) +
+										(CASE WHEN cb.expected_salary IS NULL OR COALESCE(jo.salary_max, jo.salary_min) IS NULL THEN 0.5 WHEN COALESCE(jo.salary_max, jo.salary_min) >= cb.expected_salary THEN 1.0 ELSE 0.25 END)
+									) / 3.0
+								)
+							)::numeric, 4)::float8 AS match_score
+						FROM job_offers jo
+						JOIN status_job_offers sjo ON sjo.id = jo.status_job_offer_id AND sjo.name = ?
+						JOIN companies c ON c.id = jo.company_id
+						JOIN job_modalities jm ON jm.id = jo.job_modality_id
+						JOIN job_types jt ON jt.id = jo.job_type_id
+						LEFT JOIN job_offer_vectors jov ON jov.job_offer_id = jo.id
+						WHERE jo.deleted_at IS NULL
+						  AND jo.expiration_date >= CURRENT_DATE
+						  AND (
+							(cb.candidate_type = 'student' AND jo.for_students = true) OR
+							(cb.candidate_type = 'graduate' AND jo.for_graduates = true) OR
+							(cb.candidate_type = 'external' AND jo.for_externals = true)
+						  )
+						  AND NOT EXISTS (
+							SELECT 1 FROM postulations p
+							WHERE p.auth_id = cb.auth_id
+							  AND p.job_offer_id = jo.id
+							  AND p.deleted_at IS NULL
+						  )
+						  AND NOT EXISTS (
+							SELECT 1 FROM job_interactions ji
+							WHERE ji.auth_id = cb.auth_id
+							  AND ji.job_offer_id = jo.id
+							  AND ji.action IN ('dismiss', 'apply')
+						  )
+						  AND NOT EXISTS (
+							SELECT 1 FROM job_recommendation_logs jrl
+							WHERE jrl.auth_id = cb.auth_id
+							  AND jrl.job_offer_id = jo.id
+						  )
+						ORDER BY match_score DESC, jo.publication_date DESC, jo.id DESC
+						LIMIT ?
+					) ranked
+					WHERE ranked.match_score >= ?
+				),
+				'[]'::jsonb
+			) AS offers_raw
+		FROM candidate_batch cb
+		ORDER BY cb.auth_id ASC
+	`
+
+	if err := r.db.WithContext(ctx).Raw(sql, StatusUserEnabled, lastAuthID, batchSize, StatusJobOfferPublished, topN, minScore).Find(&rows).Error; err != nil {
+		return nil, lastAuthID, 0, helper.TranslateDBError(err)
+	}
+
+	if len(rows) == 0 {
+		return []CandidateDigestPayload{}, lastAuthID, 0, nil
+	}
+
+	maxAuthID := rows[len(rows)-1].AuthID
+	payloads := make([]CandidateDigestPayload, 0, len(rows))
+
+	for _, row := range rows {
+		var offers []DigestOfferItem
+		if len(row.OffersRaw) > 0 && string(row.OffersRaw) != "null" {
+			if err := json.Unmarshal(row.OffersRaw, &offers); err != nil {
+				return nil, maxAuthID, len(rows), err
+			}
+		}
+		if len(offers) == 0 {
+			continue
+		}
+		payloads = append(payloads, CandidateDigestPayload{
+			AuthID:        row.AuthID,
+			Email:         row.Email,
+			CandidateName: row.CandidateName,
+			Offers:        offers,
+		})
+	}
+
+	return payloads, maxAuthID, len(rows), nil
+}
+
+func (r *PostgresRepository) RecordSentRecommendations(ctx context.Context, logs []models.JobRecommendationLog) error {
+	if len(logs) == 0 {
+		return nil
+	}
+	err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "auth_id"}, {Name: "job_offer_id"}},
+		DoNothing: true,
+	}).Create(&logs).Error
+	return helper.TranslateDBError(err)
+}

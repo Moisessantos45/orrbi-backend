@@ -30,6 +30,11 @@ const (
 	MaxSkillRecLimit          = 30
 	DefaultSkillRecSampleSize = 25
 	MaxSkillRecSampleSize     = 50
+
+	DefaultDigestMinOffers = 3
+	DefaultDigestBatchSize = 100
+	DefaultDigestTopOffers = 3
+	DefaultDigestMinScore  = 0.55
 )
 
 type RecordInteractionInput struct {
@@ -244,6 +249,26 @@ type SkillRecommendationsResponse struct {
 	Recommendations []SkillRecommendationItem `json:"recommendations"`
 }
 
+type DigestOfferItem struct {
+	JobOfferID     uint64   `json:"job_offer_id"`
+	Title          string   `json:"title"`
+	CompanyName    string   `json:"company_name"`
+	ModalityName   string   `json:"modality_name"`
+	JobTypeName    string   `json:"job_type_name"`
+	SalaryMin      *float64 `json:"salary_min,omitempty"`
+	SalaryMax      *float64 `json:"salary_max,omitempty"`
+	SalaryCurrency string   `json:"salary_currency"`
+	ShowSalary     bool     `json:"show_salary"`
+	MatchScore     float64  `json:"match_score"`
+}
+
+type CandidateDigestPayload struct {
+	AuthID        uint64            `json:"auth_id"`
+	Email         string            `json:"email"`
+	CandidateName string            `json:"candidate_name"`
+	Offers        []DigestOfferItem `json:"offers"`
+}
+
 type Repository interface {
 	GetCandidateTypeByAuthID(ctx context.Context, authID uint64) (string, error)
 	JobOfferExists(ctx context.Context, jobOfferID uint64) (bool, error)
@@ -258,6 +283,9 @@ type Repository interface {
 	GetSuggestedCandidates(ctx context.Context, offer OfferAudienceSnapshot, offset int, limit int) ([]SuggestedCandidateItem, int64, error)
 	GetMatchExplanationRaw(ctx context.Context, authID uint64, jobOfferID uint64) (*MatchExplanationRaw, error)
 	GetSkillRecommendations(ctx context.Context, authID uint64, candidateType string, sampleSize int, limit int) ([]SkillRecommendationItem, int, error)
+	CountPublishedActiveOffers(ctx context.Context) (int64, error)
+	GetDigestCandidatesBatch(ctx context.Context, lastAuthID uint64, batchSize int, topN int, minScore float64) ([]CandidateDigestPayload, uint64, int, error)
+	RecordSentRecommendations(ctx context.Context, logs []models.JobRecommendationLog) error
 }
 
 type Service interface {
@@ -267,6 +295,33 @@ type Service interface {
 	GetSuggestedCandidates(ctx context.Context, recruiterAuthID uint64, jobOfferID uint64, page int, pageSize int) (*PaginatedSuggestedCandidates, error)
 	ExplainMatch(ctx context.Context, authID uint64, jobOfferID uint64) (*MatchExplanationResponse, error)
 	GetSkillRecommendations(ctx context.Context, authID uint64, sampleSize int, limit int) (*SkillRecommendationsResponse, error)
+	DispatchMatchDigest(ctx context.Context, enqueueFn func(payload CandidateDigestPayload) error) error
+	SendMatchDigestEmail(ctx context.Context, payload CandidateDigestPayload, frontendURL string) error
+}
+
+func NewJobRecommendationLogs(authID uint64, offerIDs []uint64) ([]models.JobRecommendationLog, error) {
+	if authID == 0 || len(offerIDs) == 0 {
+		return nil, errorsx.BadRequest("Datos de registro de recomendaciones inválidos")
+	}
+	logs := make([]models.JobRecommendationLog, 0, len(offerIDs))
+	seen := make(map[uint64]struct{}, len(offerIDs))
+	for _, offerID := range offerIDs {
+		if offerID == 0 {
+			continue
+		}
+		if _, exists := seen[offerID]; exists {
+			continue
+		}
+		seen[offerID] = struct{}{}
+		logs = append(logs, models.JobRecommendationLog{
+			AuthID:     authID,
+			JobOfferID: offerID,
+		})
+	}
+	if len(logs) == 0 {
+		return nil, errorsx.BadRequest("No hay vacantes válidas para registrar")
+	}
+	return logs, nil
 }
 
 func NormalizeAction(raw string) (string, error) {

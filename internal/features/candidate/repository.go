@@ -94,6 +94,7 @@ func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause st
 			candidate_matches.preferred_modality_id,
 			candidate_matches.preferred_job_type_id,
 			candidate_matches.expected_salary,
+			COALESCE(candidate_matches.receive_recommendations, FALSE) AS receive_recommendations,
 			(
 				SELECT jsonb_build_object(
 					'id', ap.id,

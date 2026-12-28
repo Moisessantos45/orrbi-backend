@@ -3,11 +3,17 @@ package match
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"math"
 	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
+	"orrbi/internal/shared/templates"
 	"orrbi/internal/shared/utils"
+	"os"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/pgvector/pgvector-go"
 )
@@ -283,4 +289,165 @@ func (uc *UseCase) GetSkillRecommendations(ctx context.Context, authID uint64, s
 		AnalyzedOffers:  analyzed,
 		Recommendations: items,
 	}, nil
+}
+
+func envIntOrDefault(key string, defaultVal int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return defaultVal
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil || v <= 0 {
+		return defaultVal
+	}
+	return v
+}
+
+func envFloatOrDefault(key string, defaultVal float64) float64 {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return defaultVal
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || v < 0 || v > 1 {
+		return defaultVal
+	}
+	return v
+}
+
+func formatDigestSalary(o DigestOfferItem) string {
+	if !o.ShowSalary {
+		return ""
+	}
+	currency := strings.TrimSpace(o.SalaryCurrency)
+	if currency == "" {
+		currency = "MXN"
+	}
+	switch {
+	case o.SalaryMin != nil && o.SalaryMax != nil:
+		return fmt.Sprintf("$%.0f - $%.0f %s", *o.SalaryMin, *o.SalaryMax, currency)
+	case o.SalaryMin != nil:
+		return fmt.Sprintf("Desde $%.0f %s", *o.SalaryMin, currency)
+	case o.SalaryMax != nil:
+		return fmt.Sprintf("Hasta $%.0f %s", *o.SalaryMax, currency)
+	default:
+		return ""
+	}
+}
+
+func (uc *UseCase) DispatchMatchDigest(ctx context.Context, enqueueFn func(payload CandidateDigestPayload) error) error {
+	if enqueueFn == nil {
+		return errorsx.BadRequest("Función de encolado requerida")
+	}
+
+	minOffers := int64(envIntOrDefault("JOB_SUGGESTIONS_MIN_OFFERS", DefaultDigestMinOffers))
+	batchSize := envIntOrDefault("JOB_SUGGESTIONS_BATCH_SIZE", DefaultDigestBatchSize)
+	minScore := envFloatOrDefault("JOB_SUGGESTIONS_MIN_SCORE", DefaultDigestMinScore)
+
+	activeOffers, err := uc.repo.CountPublishedActiveOffers(ctx)
+	if err != nil {
+		return err
+	}
+	if activeOffers < minOffers {
+		log.Printf("[match-digest] omitido: solo hay %d vacantes activas (mínimo requerido: %d)", activeOffers, minOffers)
+		return nil
+	}
+
+	var lastAuthID uint64
+	totalEnqueued := 0
+
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		payloads, nextAuthID, scanned, err := uc.repo.GetDigestCandidatesBatch(ctx, lastAuthID, batchSize, DefaultDigestTopOffers, minScore)
+		if err != nil {
+			return err
+		}
+		if scanned == 0 {
+			break
+		}
+
+		for _, payload := range payloads {
+			if err := enqueueFn(payload); err != nil {
+				log.Printf("[match-digest] error encolando correo para candidato %d: %v", payload.AuthID, err)
+				continue
+			}
+			totalEnqueued++
+		}
+
+		if scanned < batchSize || nextAuthID <= lastAuthID {
+			break
+		}
+		lastAuthID = nextAuthID
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+
+	log.Printf("[match-digest] finalizado: %d correos de recomendaciones encolados", totalEnqueued)
+	return nil
+}
+
+func (uc *UseCase) SendMatchDigestEmail(ctx context.Context, payload CandidateDigestPayload, frontendURL string) error {
+	if payload.AuthID == 0 || strings.TrimSpace(payload.Email) == "" || len(payload.Offers) == 0 {
+		return nil
+	}
+
+	renderer, err := templates.NewEmailRenderer()
+	if err != nil {
+		return err
+	}
+
+	baseURL := strings.TrimRight(strings.TrimSpace(frontendURL), "/")
+	if baseURL == "" {
+		baseURL = "http://localhost:3000"
+	}
+
+	recipient := strings.TrimSpace(payload.CandidateName)
+	if recipient == "" {
+		recipient = payload.Email
+	}
+
+	offerViews := make([]templates.MatchDigestOffer, 0, len(payload.Offers))
+	offerIDs := make([]uint64, 0, len(payload.Offers))
+	for _, o := range payload.Offers {
+		offerIDs = append(offerIDs, o.JobOfferID)
+		offerViews = append(offerViews, templates.MatchDigestOffer{
+			Title:        o.Title,
+			CompanyName:  o.CompanyName,
+			ModalityName: o.ModalityName,
+			JobTypeName:  o.JobTypeName,
+			SalaryLabel:  formatDigestSalary(o),
+			MatchPercent: int(math.Round(o.MatchScore * 100)),
+			URL:          fmt.Sprintf("%s/jobs/%d", baseURL, o.JobOfferID),
+		})
+	}
+
+	htmlBody, err := renderer.RenderMatchDigest(templates.MatchDigestData{
+		CandidateName: recipient,
+		Offers:        offerViews,
+	})
+	if err != nil {
+		return err
+	}
+
+	sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+
+	subject := "Orrbi: Vacantes recomendadas para tu perfil"
+	if err := utils.SendEmailSyncWithReplyTo(sendCtx, []string{payload.Email}, subject, htmlBody, ""); err != nil {
+		return err
+	}
+
+	logs, err := NewJobRecommendationLogs(payload.AuthID, offerIDs)
+	if err != nil {
+		return err
+	}
+
+	return uc.repo.RecordSentRecommendations(ctx, logs)
 }

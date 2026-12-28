@@ -97,6 +97,27 @@ type StatusNotificationData struct {
 	Notes         string
 }
 
+type MatchDigestOffer struct {
+	Title        string
+	CompanyName  string
+	ModalityName string
+	JobTypeName  string
+	SalaryLabel  string
+	MatchPercent int
+	URL          string
+}
+
+type MatchDigestData struct {
+	CandidateName string
+	Offers        []MatchDigestOffer
+}
+
+func (r *EmailRenderer) RenderMatchDigest(data MatchDigestData) (string, error) {
+	var body bytes.Buffer
+	err := r.templates.ExecuteTemplate(&body, "match_digest.html", data)
+	return body.String(), err
+}
+
 func (r *EmailRenderer) RenderStatusNotification(data StatusNotificationData) (string, error) {
 	var body bytes.Buffer
 	err := r.templates.ExecuteTemplate(&body, "status_notification.html", data)

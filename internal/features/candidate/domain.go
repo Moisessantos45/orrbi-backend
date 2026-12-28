@@ -56,9 +56,10 @@ type CompleteProfileInput struct {
 	Description         string         `json:"description"`
 	LinkedinURL         string         `json:"linkedin_url" binding:"omitempty,max=255"`
 	Academic            *AcademicInput `json:"academic,omitempty"`
-	PreferredModalityID *uint64        `json:"preferred_modality_id,omitempty"`
-	PreferredJobTypeID  *uint64        `json:"preferred_job_type_id,omitempty"`
-	ExpectedSalary      *float64       `json:"expected_salary,omitempty"`
+	PreferredModalityID    *uint64        `json:"preferred_modality_id,omitempty"`
+	PreferredJobTypeID     *uint64        `json:"preferred_job_type_id,omitempty"`
+	ExpectedSalary         *float64       `json:"expected_salary,omitempty"`
+	ReceiveRecommendations *bool          `json:"receive_recommendations,omitempty"`
 }
 
 type UpdateProfileInput struct {
@@ -79,9 +80,10 @@ type UpdateProfileInput struct {
 	Description         *string              `json:"description,omitempty"`
 	LinkedinURL         *string              `json:"linkedin_url,omitempty" binding:"omitempty,max=255"`
 	Academic            *UpdateAcademicInput `json:"academic,omitempty"`
-	PreferredModalityID *uint64              `json:"preferred_modality_id,omitempty"`
-	PreferredJobTypeID  *uint64              `json:"preferred_job_type_id,omitempty"`
-	ExpectedSalary      *float64             `json:"expected_salary,omitempty"`
+	PreferredModalityID    *uint64              `json:"preferred_modality_id,omitempty"`
+	PreferredJobTypeID     *uint64              `json:"preferred_job_type_id,omitempty"`
+	ExpectedSalary         *float64             `json:"expected_salary,omitempty"`
+	ReceiveRecommendations *bool                `json:"receive_recommendations,omitempty"`
 }
 
 type AcademicDetail struct {
@@ -187,10 +189,11 @@ type CandidateProfileDetail struct {
 	AvatarURL           string          `json:"avatar_url,omitempty" gorm:"-"`
 	CurriculumVitaeSlug string          `json:"-" gorm:"column:cv_slug"`
 	CurriculumVitaeURL  string          `json:"curriculum_vitae_url,omitempty" gorm:"-"`
-	PreferredModalityID *uint64         `json:"preferred_modality_id,omitempty"`
-	PreferredJobTypeID  *uint64         `json:"preferred_job_type_id,omitempty"`
-	ExpectedSalary      *float64        `json:"expected_salary,omitempty"`
-	AcademicRaw         []byte          `json:"-"`
+	PreferredModalityID    *uint64         `json:"preferred_modality_id,omitempty"`
+	PreferredJobTypeID     *uint64         `json:"preferred_job_type_id,omitempty"`
+	ExpectedSalary         *float64        `json:"expected_salary,omitempty"`
+	ReceiveRecommendations bool            `json:"receive_recommendations"`
+	AcademicRaw            []byte          `json:"-"`
 	AcademicProfile     *AcademicDetail `json:"academic_profile,omitempty" gorm:"-"`
 }
 
@@ -356,7 +359,7 @@ func NewAcademicProfile(candidateProfileID uint64, input *AcademicInput) (*model
 	}, nil
 }
 
-func NewCandidateMatch(authID uint64, preferredModalityID *uint64, preferredJobTypeID *uint64, expectedSalary *float64) (*models.CandidateMatch, error) {
+func NewCandidateMatch(authID uint64, preferredModalityID *uint64, preferredJobTypeID *uint64, expectedSalary *float64, receiveRecommendations *bool) (*models.CandidateMatch, error) {
 	if authID == 0 {
 		return nil, errorsx.BadRequest("ID de autenticación inválido")
 	}
@@ -364,11 +367,17 @@ func NewCandidateMatch(authID uint64, preferredModalityID *uint64, preferredJobT
 		return nil, errorsx.BadRequest("El salario esperado no puede ser negativo")
 	}
 
+	receive := false
+	if receiveRecommendations != nil {
+		receive = *receiveRecommendations
+	}
+
 	return &models.CandidateMatch{
-		AuthID:              authID,
-		PreferredModalityID: preferredModalityID,
-		PreferredJobTypeID:  preferredJobTypeID,
-		ExpectedSalary:      expectedSalary,
+		AuthID:                 authID,
+		PreferredModalityID:    preferredModalityID,
+		PreferredJobTypeID:     preferredJobTypeID,
+		ExpectedSalary:         expectedSalary,
+		ReceiveRecommendations: receive,
 	}, nil
 }
 
@@ -626,6 +635,9 @@ func BuildMatchUpdateData(input UpdateProfileInput) map[string]any {
 	}
 	if input.ExpectedSalary != nil {
 		data["expected_salary"] = *input.ExpectedSalary
+	}
+	if input.ReceiveRecommendations != nil {
+		data["receive_recommendations"] = *input.ReceiveRecommendations
 	}
 
 	return data

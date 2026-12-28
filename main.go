@@ -2,22 +2,26 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"log/slog"
 	"net/http"
 	"orrbi/config"
 	"orrbi/config/db"
+	"orrbi/internal/features/match"
 	"orrbi/internal/routes"
 	"orrbi/internal/shared/embeddings"
 	"orrbi/internal/shared/helper"
 	"orrbi/internal/shared/middleware"
+	"orrbi/internal/shared/scheduler"
 	"orrbi/internal/shared/utils"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	// _ "net/http/pprof"
 
@@ -36,10 +40,22 @@ func shouldEnableGinGzip(isProd bool) bool {
 	return !isProd
 }
 
+func initTimezone() {
+	tz := strings.TrimSpace(os.Getenv("APP_TIMEZONE"))
+	if tz == "" {
+		tz = "America/Mexico_City"
+	}
+	if loc, err := time.LoadLocation(tz); err == nil {
+		time.Local = loc
+	}
+}
+
 func main() {
 	if err := godotenv.Load(); err != nil {
 		fmt.Println("Advertencia: no se encontró .env, se usan variables de entorno del sistema")
 	}
+
+	initTimezone()
 
 	isProd := strings.TrimSpace(os.Getenv("GO_ENV")) == "prod"
 	slog.SetDefault(middleware.NewAppLogger(isProd))
@@ -152,6 +168,47 @@ func main() {
 	helper.RegisterJSONTagName()
 
 	routes.Init()
+
+	frontendURL := strings.TrimSpace(HOST_URL_PROD)
+	if !isProd && strings.TrimSpace(HOST_URL_DEV) != "" {
+		frontendURL = strings.TrimSpace(HOST_URL_DEV)
+	}
+	if frontendURL == "" {
+		frontendURL = "http://localhost:3000"
+	}
+
+	asynqRedisOpt := config.LoadRedisConfig().AsynqRedisOptions()
+	asynqClient := scheduler.NewAsynqClient(asynqRedisOpt)
+	asynqServer := scheduler.NewAsynqServer(asynqRedisOpt, asynqClient, scheduler.DefaultConcurrency)
+
+	if err := asynqServer.RegisterTaskHandler(scheduler.TaskSendMatchEmail, func(ctx context.Context, raw []byte) error {
+		var payload match.CandidateDigestPayload
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			return err
+		}
+		return routes.MatchService().SendMatchDigestEmail(ctx, payload, frontendURL)
+	}); err != nil {
+		log.Printf("Error registrando handler %s: %v", scheduler.TaskSendMatchEmail, err)
+	}
+
+	if err := asynqServer.RegisterPeriodicJob(scheduler.PeriodicJob{
+		TaskType: scheduler.TaskMatchSuggestions,
+		CronSpec: scheduler.CronSpecFromEnv("JOB_SUGGESTIONS_CRON", scheduler.DefaultSuggestionsCron),
+		Handler: func(ctx context.Context) error {
+			year, week := time.Now().ISOWeek()
+			return routes.MatchService().DispatchMatchDigest(ctx, func(payload match.CandidateDigestPayload) error {
+				taskID := fmt.Sprintf("match_digest_%d_%d_w%02d", payload.AuthID, year, week)
+				return asynqServer.EnqueueJSON(scheduler.TaskSendMatchEmail, taskID, payload, 3, time.Minute)
+			})
+		},
+	}); err != nil {
+		log.Printf("Error registrando job %s: %v", scheduler.TaskMatchSuggestions, err)
+	}
+
+	if err := asynqServer.Start(); err != nil {
+		log.Printf("Error iniciando Asynq scheduler: %v", err)
+	}
+
 	api := r.Group("/api/v1")
 	{
 		routes.AnalyticsRoutes(api)
@@ -220,6 +277,8 @@ func main() {
 
 	embeddings.Shutdown(10 * time.Second)
 	utils.ShutdownMailer(10 * time.Second)
+
+	asynqServer.Shutdown()
 
 	if config.Rdb != nil {
 		if err := config.Rdb.Close(); err != nil {
