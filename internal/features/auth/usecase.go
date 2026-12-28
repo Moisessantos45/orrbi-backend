@@ -235,6 +235,7 @@ func (a *UseCase) GetSession(userId uint64) (*models.Auth, error) {
 	}
 
 	user.PasswordHash = ""
+	user.IsDemo = utils.IsDemoEmail(user.Email)
 
 	return user, nil
 }
@@ -342,6 +343,7 @@ func (a *UseCase) loginWithPlatform(ctx context.Context, email string, password 
 
 	user.Token = accessToken
 	user.PasswordHash = ""
+	user.IsDemo = utils.IsDemoEmail(user.Email)
 
 	return user, refreshToken, nil
 }
@@ -408,6 +410,7 @@ func (a *UseCase) Verify2FALogin(ctx context.Context, sessionID string, code str
 
 	user.Token = accessToken
 	user.PasswordHash = ""
+	user.IsDemo = utils.IsDemoEmail(user.Email)
 
 	return user, refreshToken, nil
 }

@@ -36,6 +36,7 @@ type Auth struct {
 	FullProfile      bool           `json:"full_profile" gorm:"default:false"`
 	EmailConfirmed   bool           `json:"email_confirmed" gorm:"default:false"`
 	Token            string         `json:"token,omitempty" gorm:"-"`
+	IsDemo           bool           `json:"is_demo" gorm:"-"`
 	Agreed           bool           `json:"agreed" gorm:"default:false"`
 	CreatedAt        time.Time      `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt        time.Time      `json:"updated_at" gorm:"autoUpdateTime"`
