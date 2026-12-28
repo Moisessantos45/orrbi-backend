@@ -255,6 +255,18 @@ func IsInternalAssignableRole(role string) bool {
 	return IsAnyStaffRole(role)
 }
 
+func CanAssignInternalRole(actorRole string, targetRole string) bool {
+	actor := strings.ToLower(strings.TrimSpace(actorRole))
+	target := strings.ToLower(strings.TrimSpace(targetRole))
+	if !IsInternalAssignableRole(target) {
+		return false
+	}
+	if actor == RoleAdmin {
+		return true
+	}
+	return actor == RoleManager && target != RoleAdmin
+}
+
 func NormalizeEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }

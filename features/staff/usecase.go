@@ -53,6 +53,9 @@ func (uc *UseCase) RegisterStaff(ctx context.Context, actorAuthID uint64, input 
 	if !IsInternalAssignableRole(targetRole) {
 		return nil, errorsx.BadRequest("Rol interno inválido; permitidos: admin, manager, coordinator")
 	}
+	if !CanAssignInternalRole(actorRole, targetRole) {
+		return nil, errorsx.Forbidden("Solo un administrador puede crear usuarios con rol admin")
+	}
 
 	normalizedEmail, err := ValidateEmailAndPassword(input.Email, input.Password)
 	if err != nil {
@@ -245,6 +248,16 @@ func (uc *UseCase) UpdateUserStatus(ctx context.Context, actorAuthID uint64, tar
 	}
 	if !IsStaffManagerRole(actorRole) {
 		return errorsx.Forbidden("Solo administradores o managers pueden cambiar el estatus de usuarios")
+	}
+
+	if strings.ToLower(strings.TrimSpace(actorRole)) != RoleAdmin {
+		targetRole, err := uc.repo.GetAuthRoleByID(ctx, targetAuthID)
+		if err != nil {
+			return err
+		}
+		if strings.ToLower(strings.TrimSpace(targetRole)) == RoleAdmin {
+			return errorsx.Forbidden("Solo un administrador puede modificar el estatus de un administrador")
+		}
 	}
 
 	normalizedStatus := strings.ToLower(strings.TrimSpace(statusName))
