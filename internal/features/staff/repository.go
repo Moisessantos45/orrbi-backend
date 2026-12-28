@@ -319,6 +319,20 @@ func (r *PostgresRepository) CreateCompany(ctx context.Context, company *models.
 	return helper.TranslateDBError(r.db.WithContext(ctx).Create(company).Error)
 }
 
+func (r *PostgresRepository) UpdateCompany(ctx context.Context, companyID uint64, data map[string]any) error {
+	result := r.db.WithContext(ctx).
+		Model(&models.Company{}).
+		Where("id = ? AND deleted_at IS NULL", companyID).
+		Updates(data)
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
 func (r *PostgresRepository) CreateCompanyMember(ctx context.Context, member *models.CompanyMember) error {
 	return helper.TranslateDBError(r.db.WithContext(ctx).Create(member).Error)
 }

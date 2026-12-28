@@ -92,6 +92,32 @@ type RegisterCompanyByStaffInput struct {
 	ApprovalComment      string  `json:"approval_comment,omitempty"`
 }
 
+type UpdateCompanyByStaffInput struct {
+	CommercialName       *string `json:"commercial_name,omitempty" binding:"omitempty,min=2,max=100"`
+	LegalName            *string `json:"legal_name,omitempty" binding:"omitempty,min=2,max=100"`
+	TaxID                *string `json:"tax_id,omitempty" binding:"omitempty,max=30"`
+	Description          *string `json:"description,omitempty"`
+	Phone                *string `json:"phone,omitempty" binding:"omitempty,max=20"`
+	CompanyEmail         *string `json:"company_email,omitempty" binding:"omitempty,email,max=100"`
+	Website              *string `json:"website,omitempty" binding:"omitempty,max=100"`
+	CountryID            *uint64 `json:"country_id,omitempty"`
+	StateID              *uint64 `json:"state_id,omitempty"`
+	CityID               *uint64 `json:"city_id,omitempty"`
+	Street               *string `json:"street,omitempty" binding:"omitempty,max=255"`
+	ExternalNumber       *string `json:"external_number,omitempty" binding:"omitempty,max=20"`
+	Sector               *string `json:"sector,omitempty" binding:"omitempty,max=100"`
+	TypeOrganization     *string `json:"type_organization,omitempty" binding:"omitempty,max=100"`
+	Mission              *string `json:"mission,omitempty"`
+	Vision               *string `json:"vision,omitempty"`
+	LinkedinURL          *string `json:"linkedin_url,omitempty" binding:"omitempty,max=255"`
+	ResponsibleFirstName *string `json:"responsible_first_name,omitempty" binding:"omitempty,max=100"`
+	ResponsibleLastName  *string `json:"responsible_last_name,omitempty" binding:"omitempty,max=100"`
+	ResponsiblePhone     *string `json:"responsible_phone,omitempty" binding:"omitempty,max=20"`
+	ResponsibleEmail     *string `json:"responsible_email,omitempty" binding:"omitempty,email,max=100"`
+	ResponsiblePosition  *string `json:"responsible_position,omitempty" binding:"omitempty,max=100"`
+	ResponsibleLinkedin  *string `json:"responsible_linkedin,omitempty" binding:"omitempty,max=255"`
+}
+
 type NamedItem struct {
 	ID   uint64 `json:"id"`
 	Name string `json:"name"`
@@ -228,6 +254,7 @@ type Repository interface {
 	CreateFile(ctx context.Context, file *models.File) error
 	UpdateAvatarID(ctx context.Context, authID uint64, fileID uint64) error
 	CreateCompany(ctx context.Context, company *models.Company) error
+	UpdateCompany(ctx context.Context, companyID uint64, data map[string]any) error
 	CreateCompanyMember(ctx context.Context, member *models.CompanyMember) error
 	CreateCompanyApprovalLog(ctx context.Context, logEntry *models.CompanyApprovalLog) error
 	ListCompanies(ctx context.Context, statusID uint64, search string, offset int, limit int) ([]CompanyListItem, int64, error)
@@ -249,6 +276,7 @@ type Service interface {
 	UpdateUserPassword(ctx context.Context, actorAuthID uint64, targetAuthID uint64, input AdminUpdatePasswordInput) error
 	UpdateUserEmail(ctx context.Context, actorAuthID uint64, targetAuthID uint64, input AdminUpdateEmailInput) error
 	RegisterCompany(ctx context.Context, actorAuthID uint64, input RegisterCompanyByStaffInput) (*RegisteredCompanyResponse, error)
+	UpdateCompany(ctx context.Context, actorAuthID uint64, companyID uint64, input UpdateCompanyByStaffInput) error
 	ListCompanies(ctx context.Context, actorAuthID uint64, statusID uint64, search string, page int, pageSize int) (*PaginatedCompanies, error)
 	GetCompanyByID(ctx context.Context, actorAuthID uint64, companyID uint64) (*CompanyDetailResponse, error)
 	ReviewCompany(ctx context.Context, actorAuthID uint64, companyID uint64, input ReviewCompanyInput) error
@@ -400,7 +428,86 @@ func NewStaffProfile(authID uint64, input RegisterStaffInput) (*models.StaffProf
 }
 
 func NewCompanyAuth(email string, passwordHash string, roleID uint64, statusUserID uint64) (*models.Auth, error) {
-	return NewStaffAuth(email, passwordHash, roleID, statusUserID)
+	entity, err := NewStaffAuth(email, passwordHash, roleID, statusUserID)
+	if err != nil {
+		return nil, err
+	}
+	entity.EmailConfirmed = false
+	return entity, nil
+}
+
+func BuildCompanyUpdateData(input UpdateCompanyByStaffInput) map[string]any {
+	data := make(map[string]any)
+	if input.CommercialName != nil && strings.TrimSpace(*input.CommercialName) != "" {
+		data["commercial_name"] = strings.TrimSpace(*input.CommercialName)
+	}
+	if input.LegalName != nil && strings.TrimSpace(*input.LegalName) != "" {
+		data["legal_name"] = strings.TrimSpace(*input.LegalName)
+	}
+	if input.TaxID != nil {
+		data["tax_id"] = NormalizeOptionalString(input.TaxID)
+	}
+	if input.Description != nil {
+		data["description"] = strings.TrimSpace(*input.Description)
+	}
+	if input.Phone != nil {
+		data["phone"] = strings.TrimSpace(*input.Phone)
+	}
+	if input.CompanyEmail != nil {
+		data["email"] = NormalizeEmail(*input.CompanyEmail)
+	}
+	if input.Website != nil {
+		data["website"] = strings.TrimSpace(*input.Website)
+	}
+	if input.CountryID != nil {
+		data["country_id"] = *input.CountryID
+	}
+	if input.StateID != nil {
+		data["state_id"] = *input.StateID
+	}
+	if input.CityID != nil {
+		data["city_id"] = *input.CityID
+	}
+	if input.Street != nil {
+		data["street"] = strings.TrimSpace(*input.Street)
+	}
+	if input.ExternalNumber != nil {
+		data["external_number"] = strings.TrimSpace(*input.ExternalNumber)
+	}
+	if input.Sector != nil {
+		data["sector"] = strings.TrimSpace(*input.Sector)
+	}
+	if input.TypeOrganization != nil {
+		data["type_organization"] = strings.TrimSpace(*input.TypeOrganization)
+	}
+	if input.Mission != nil {
+		data["mission"] = strings.TrimSpace(*input.Mission)
+	}
+	if input.Vision != nil {
+		data["vision"] = strings.TrimSpace(*input.Vision)
+	}
+	if input.LinkedinURL != nil {
+		data["linkedin_url"] = strings.TrimSpace(*input.LinkedinURL)
+	}
+	if input.ResponsibleFirstName != nil {
+		data["responsible_first_name"] = strings.TrimSpace(*input.ResponsibleFirstName)
+	}
+	if input.ResponsibleLastName != nil {
+		data["responsible_last_name"] = strings.TrimSpace(*input.ResponsibleLastName)
+	}
+	if input.ResponsiblePhone != nil {
+		data["responsible_phone"] = strings.TrimSpace(*input.ResponsiblePhone)
+	}
+	if input.ResponsibleEmail != nil {
+		data["responsible_email"] = NormalizeEmail(*input.ResponsibleEmail)
+	}
+	if input.ResponsiblePosition != nil {
+		data["responsible_position"] = strings.TrimSpace(*input.ResponsiblePosition)
+	}
+	if input.ResponsibleLinkedin != nil {
+		data["responsible_linkedin"] = strings.TrimSpace(*input.ResponsibleLinkedin)
+	}
+	return data
 }
 
 func NewAdminCompany(companyOwnerAuthID uint64, reviewedByID uint64, statusCompanyID uint64, input RegisterCompanyByStaffInput) (*models.Company, error) {

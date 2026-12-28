@@ -335,6 +335,46 @@ func (uc *UseCase) UpdateUserPassword(ctx context.Context, actorAuthID uint64, t
 	return nil
 }
 
+func (uc *UseCase) sendAccountConfirmationEmail(ctx context.Context, authID uint64, email string, subject string) error {
+	if uc.mk == nil || uc.rd == nil {
+		return errorsx.Internal("Servicio de verificación de correo no configurado", nil)
+	}
+
+	token, err := uc.mk.NewTokenWithPurpose(fmt.Sprintf("%d", authID), "", utils.TokenPurposeConfirmAccount, confirmEmailTokenTTL)
+	if err != nil {
+		return errorsx.Internal("No se pudo generar el token de confirmación", err)
+	}
+
+	confirmKey := fmt.Sprintf("%s:%d", templates.CONFIRM_ACCOUNT_PATH, authID)
+	if err := uc.rd.Set(ctx, confirmKey, token, confirmEmailTokenTTL).Err(); err != nil {
+		return errorsx.Internal("No se pudo almacenar el token de confirmación", err)
+	}
+
+	renderer, err := templates.NewEmailRenderer()
+	if err != nil {
+		return errorsx.Internal("No se pudo preparar la plantilla de correo", err)
+	}
+
+	host := uc.host
+	if host == "" {
+		host = "http://localhost:3000"
+	}
+
+	htmlContent, err := renderer.RenderConfirmAccount(templates.ConfirmAccountData{
+		Name:        email,
+		ConfirmLink: fmt.Sprintf("%s/%s/%s", host, templates.CONFIRM_ACCOUNT_PATH, token),
+	})
+	if err != nil {
+		return errorsx.Internal("No se pudo renderizar el correo de confirmación", err)
+	}
+
+	if err := utils.EnqueueEmail([]string{email}, subject, htmlContent); err != nil {
+		return errorsx.Internal("No se pudo enviar el correo de confirmación", err)
+	}
+
+	return nil
+}
+
 func (uc *UseCase) UpdateUserEmail(ctx context.Context, actorAuthID uint64, targetAuthID uint64, input AdminUpdateEmailInput) error {
 	if err := uc.authorizeTargetUserManagement(ctx, actorAuthID, targetAuthID); err != nil {
 		return err
@@ -361,44 +401,7 @@ func (uc *UseCase) UpdateUserEmail(ctx context.Context, actorAuthID uint64, targ
 	}
 
 	revokeUserSessions(ctx, uc.rd, targetAuthID)
-
-	if uc.mk == nil || uc.rd == nil {
-		return errorsx.Internal("Servicio de verificación de correo no configurado", nil)
-	}
-
-	token, err := uc.mk.NewTokenWithPurpose(fmt.Sprintf("%d", targetAuthID), "", utils.TokenPurposeConfirmAccount, confirmEmailTokenTTL)
-	if err != nil {
-		return errorsx.Internal("No se pudo generar el token de confirmación", err)
-	}
-
-	confirmKey := fmt.Sprintf("%s:%d", templates.CONFIRM_ACCOUNT_PATH, targetAuthID)
-	if err := uc.rd.Set(ctx, confirmKey, token, confirmEmailTokenTTL).Err(); err != nil {
-		return errorsx.Internal("No se pudo almacenar el token de confirmación", err)
-	}
-
-	renderer, err := templates.NewEmailRenderer()
-	if err != nil {
-		return errorsx.Internal("No se pudo preparar la plantilla de correo", err)
-	}
-
-	host := uc.host
-	if host == "" {
-		host = "http://localhost:3000"
-	}
-
-	htmlContent, err := renderer.RenderConfirmAccount(templates.ConfirmAccountData{
-		Name:        normalizedEmail,
-		ConfirmLink: fmt.Sprintf("%s/%s/%s", host, templates.CONFIRM_ACCOUNT_PATH, token),
-	})
-	if err != nil {
-		return errorsx.Internal("No se pudo renderizar el correo de confirmación", err)
-	}
-
-	if err := utils.EnqueueEmail([]string{normalizedEmail}, "Confirmación de nuevo correo electrónico", htmlContent); err != nil {
-		return errorsx.Internal("No se pudo enviar el correo de confirmación", err)
-	}
-
-	return nil
+	return uc.sendAccountConfirmationEmail(ctx, targetAuthID, normalizedEmail, "Confirmación de nuevo correo electrónico")
 }
 
 func (uc *UseCase) RegisterCompany(ctx context.Context, actorAuthID uint64, input RegisterCompanyByStaffInput) (*RegisteredCompanyResponse, error) {
@@ -506,6 +509,10 @@ func (uc *UseCase) RegisterCompany(ctx context.Context, actorAuthID uint64, inpu
 		return nil, err
 	}
 
+	if err := uc.sendAccountConfirmationEmail(ctx, companyAuth.ID, companyAuth.Email, "Confirmación de cuenta de empresa — Orrbi"); err != nil {
+		log.Printf("error enviando correo de confirmación a empresa %d: %v", createdCompanyID, err)
+	}
+
 	return &RegisteredCompanyResponse{
 		CompanyID:      createdCompanyID,
 		AuthID:         companyAuth.ID,
@@ -514,6 +521,39 @@ func (uc *UseCase) RegisterCompany(ctx context.Context, actorAuthID uint64, inpu
 		LegalName:      legalName,
 		Status:         StatusCompanyApproved,
 	}, nil
+}
+
+func (uc *UseCase) UpdateCompany(ctx context.Context, actorAuthID uint64, companyID uint64, input UpdateCompanyByStaffInput) error {
+	if actorAuthID == 0 || companyID == 0 {
+		return errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	actorRole, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
+	if err != nil {
+		return err
+	}
+	if !IsAnyStaffRole(actorRole) {
+		return errorsx.Forbidden("No tienes permisos para actualizar empresas")
+	}
+
+	data := BuildCompanyUpdateData(input)
+	if len(data) == 0 {
+		return errorsx.BadRequest("No se enviaron campos para actualizar")
+	}
+
+	if err := uc.repo.UpdateCompany(ctx, companyID, data); err != nil {
+		return err
+	}
+
+	if uc.rd != nil {
+		if memberIDs, err := uc.repo.GetCompanyMemberAuthIDs(ctx, companyID); err == nil {
+			for _, mid := range memberIDs {
+				_ = uc.rd.Del(ctx, fmt.Sprintf("company_profile_%d", mid)).Err()
+			}
+		}
+	}
+
+	return nil
 }
 
 func (uc *UseCase) ListCompanies(ctx context.Context, actorAuthID uint64, statusID uint64, search string, page int, pageSize int) (*PaginatedCompanies, error) {

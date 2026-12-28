@@ -265,8 +265,37 @@ func (h *Handler) RegisterCompany(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, gin.H{
-		"message": "Empresa registrada exitosamente",
+		"message": "Empresa registrada exitosamente; se envió un correo de confirmación a la cuenta de acceso",
 		"data":    created,
+		"success": true,
+	})
+}
+
+func (h *Handler) UpdateCompany(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	companyID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || companyID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de empresa inválido"))
+		return
+	}
+
+	var req UpdateCompanyByStaffInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+
+	if err := h.s.UpdateCompany(c.Request.Context(), actorAuthID, companyID, req); err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Empresa actualizada exitosamente",
 		"success": true,
 	})
 }
