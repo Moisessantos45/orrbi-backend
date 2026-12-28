@@ -80,7 +80,7 @@ func (uc *UseCase) RegisterStaff(ctx context.Context, actorAuthID uint64, input 
 		return nil, errorsx.BadRequest("Rol interno inválido; permitidos: admin, manager, coordinator")
 	}
 	if !CanAssignInternalRole(actorRole, targetRole) {
-		return nil, errorsx.Forbidden("Solo un administrador puede crear usuarios con rol admin")
+		return nil, errorsx.Forbidden("No tienes nivel de acceso suficiente para registrar un usuario con ese rol")
 	}
 
 	normalizedEmail, err := ValidateEmailAndPassword(input.Email, input.Password)

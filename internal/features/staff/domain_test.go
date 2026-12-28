@@ -43,3 +43,37 @@ func TestCanManageUserAccountHierarchy(t *testing.T) {
 		}
 	}
 }
+
+func TestCanAssignInternalRoleHierarchy(t *testing.T) {
+	cases := []struct {
+		actor  string
+		target string
+		want   bool
+	}{
+		{"admin", "admin", true},
+		{"admin", "manager", true},
+		{"admin", "coordinator", true},
+
+		{"manager", "admin", false},
+		{"manager", "manager", false},
+		{"manager", "coordinator", true},
+
+		{"coordinator", "admin", false},
+		{"coordinator", "manager", false},
+		{"coordinator", "coordinator", false},
+
+		{"student", "admin", false},
+		{"student", "manager", false},
+		{"student", "coordinator", false},
+		{"graduate", "coordinator", false},
+		{"external", "coordinator", false},
+		{"company", "coordinator", false},
+	}
+
+	for _, tc := range cases {
+		got := CanAssignInternalRole(tc.actor, tc.target)
+		if got != tc.want {
+			t.Errorf("CanAssignInternalRole(%q, %q) = %v; esperaba %v", tc.actor, tc.target, got, tc.want)
+		}
+	}
+}

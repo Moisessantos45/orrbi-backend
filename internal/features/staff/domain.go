@@ -270,15 +270,10 @@ func IsInternalAssignableRole(role string) bool {
 }
 
 func CanAssignInternalRole(actorRole string, targetRole string) bool {
-	actor := strings.ToLower(strings.TrimSpace(actorRole))
-	target := strings.ToLower(strings.TrimSpace(targetRole))
-	if !IsInternalAssignableRole(target) {
+	if !IsInternalAssignableRole(targetRole) {
 		return false
 	}
-	if actor == RoleAdmin {
-		return true
-	}
-	return actor == RoleManager && target != RoleAdmin
+	return CanManageUserAccount(actorRole, targetRole)
 }
 
 func RoleHierarchyRank(role string) int {
