@@ -1,0 +1,45 @@
+package staff
+
+import "testing"
+
+func TestCanManageUserAccountHierarchy(t *testing.T) {
+	cases := []struct {
+		actor  string
+		target string
+		want   bool
+	}{
+		{"admin", "admin", true},
+		{"admin", "manager", true},
+		{"admin", "coordinator", true},
+		{"admin", "company", true},
+		{"admin", "student", true},
+		{"admin", "graduate", true},
+		{"admin", "external", true},
+
+		{"manager", "admin", false},
+		{"manager", "manager", false},
+		{"manager", "coordinator", true},
+		{"manager", "company", true},
+		{"manager", "student", true},
+		{"manager", "graduate", true},
+		{"manager", "external", true},
+
+		{"coordinator", "admin", false},
+		{"coordinator", "manager", false},
+		{"coordinator", "coordinator", false},
+		{"coordinator", "company", true},
+		{"coordinator", "student", true},
+		{"coordinator", "graduate", true},
+		{"coordinator", "external", true},
+
+		{"student", "student", false},
+		{"company", "student", false},
+	}
+
+	for _, tc := range cases {
+		got := CanManageUserAccount(tc.actor, tc.target)
+		if got != tc.want {
+			t.Errorf("CanManageUserAccount(%q, %q) = %v; esperaba %v", tc.actor, tc.target, got, tc.want)
+		}
+	}
+}

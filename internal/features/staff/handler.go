@@ -188,6 +188,64 @@ func (h *Handler) UpdateUserStatus(c *gin.Context) {
 	})
 }
 
+func (h *Handler) UpdateUserPassword(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	targetID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || targetID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de usuario inválido"))
+		return
+	}
+
+	var req AdminUpdatePasswordInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+
+	if err := h.s.UpdateUserPassword(c.Request.Context(), actorAuthID, targetID, req); err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Contraseña actualizada exitosamente",
+		"success": true,
+	})
+}
+
+func (h *Handler) UpdateUserEmail(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	targetID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || targetID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de usuario inválido"))
+		return
+	}
+
+	var req AdminUpdateEmailInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+
+	if err := h.s.UpdateUserEmail(c.Request.Context(), actorAuthID, targetID, req); err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Correo actualizado exitosamente; se envió un enlace de confirmación al nuevo correo",
+		"success": true,
+	})
+}
+
 func (h *Handler) RegisterCompany(c *gin.Context) {
 	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
 	if err != nil {

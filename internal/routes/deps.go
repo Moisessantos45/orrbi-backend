@@ -75,7 +75,7 @@ func Init() {
 	postulationUc = postulation.NewUseCase(pRp)
 
 	staffRp := staff.NewPostgresRepository(db.DB)
-	staffUc = staff.NewUseCase(staffRp, rd)
+	staffUc = staff.NewUseCase(staffRp, rd, maker, frontendURL)
 
 	stRp := storage.NewPostgresRepository(db.DB)
 	storageUc = storage.NewUseCase(stRp)

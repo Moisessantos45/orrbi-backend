@@ -20,12 +20,16 @@ import (
 type UseCase struct {
 	repo Repository
 	rd   *redis.Client
+	mk   *utils.PasetoMaker
+	host string
 }
 
-func NewUseCase(repo Repository, rd *redis.Client) Service {
+func NewUseCase(repo Repository, rd *redis.Client, mk *utils.PasetoMaker, host string) Service {
 	return &UseCase{
 		repo: repo,
 		rd:   rd,
+		mk:   mk,
+		host: strings.TrimRight(strings.TrimSpace(host), "/"),
 	}
 }
 
@@ -34,6 +38,28 @@ func invalidateStaffCache(ctx context.Context, rd *redis.Client, authID uint64) 
 		return
 	}
 	_ = rd.Del(ctx, fmt.Sprintf("%s%d", cacheKeyStaffProfilePrefix, authID)).Err()
+}
+
+func revokeUserSessions(ctx context.Context, rd *redis.Client, authID uint64) {
+	if rd == nil {
+		return
+	}
+	sessionKeys := []string{
+		fmt.Sprintf("user_session:web:%d", authID),
+		fmt.Sprintf("user_session:mobile:%d", authID),
+		fmt.Sprintf("user_session:%d", authID),
+	}
+	for _, k := range sessionKeys {
+		if sid, err := rd.Get(ctx, k).Result(); err == nil && sid != "" {
+			_ = rd.Del(ctx, fmt.Sprintf("session:%s", sid)).Err()
+		}
+		_ = rd.Del(ctx, k).Err()
+	}
+	_ = rd.Del(ctx,
+		fmt.Sprintf("%s%d", cacheKeyStaffProfilePrefix, authID),
+		fmt.Sprintf("candidate_profile_%d", authID),
+		fmt.Sprintf("company_profile_%d", authID),
+	).Err()
 }
 
 func (uc *UseCase) RegisterStaff(ctx context.Context, actorAuthID uint64, input RegisterStaffInput) (*StaffDetailResponse, error) {
@@ -237,7 +263,7 @@ func (uc *UseCase) UploadAvatar(ctx context.Context, authID uint64, slug string,
 	return nil
 }
 
-func (uc *UseCase) UpdateUserStatus(ctx context.Context, actorAuthID uint64, targetAuthID uint64, statusName string) error {
+func (uc *UseCase) authorizeTargetUserManagement(ctx context.Context, actorAuthID uint64, targetAuthID uint64) error {
 	if actorAuthID == 0 || targetAuthID == 0 {
 		return errorsx.BadRequest("ID de usuario inválido")
 	}
@@ -246,18 +272,28 @@ func (uc *UseCase) UpdateUserStatus(ctx context.Context, actorAuthID uint64, tar
 	if err != nil {
 		return err
 	}
-	if !IsStaffManagerRole(actorRole) {
-		return errorsx.Forbidden("Solo administradores o managers pueden cambiar el estatus de usuarios")
+	if !IsAnyStaffRole(actorRole) {
+		return errorsx.Forbidden("No tienes permisos para administrar cuentas de usuario")
 	}
 
-	if strings.ToLower(strings.TrimSpace(actorRole)) != RoleAdmin {
-		targetRole, err := uc.repo.GetAuthRoleByID(ctx, targetAuthID)
-		if err != nil {
-			return err
-		}
-		if strings.ToLower(strings.TrimSpace(targetRole)) == RoleAdmin {
-			return errorsx.Forbidden("Solo un administrador puede modificar el estatus de un administrador")
-		}
+	targetRole, err := uc.repo.GetAuthRoleByID(ctx, targetAuthID)
+	if err != nil {
+		return err
+	}
+	if targetRole == "" {
+		return errorsx.NotFound("Usuario no encontrado")
+	}
+
+	if !CanManageUserAccount(actorRole, targetRole) {
+		return errorsx.Forbidden("No tienes nivel de acceso suficiente para modificar esta cuenta")
+	}
+
+	return nil
+}
+
+func (uc *UseCase) UpdateUserStatus(ctx context.Context, actorAuthID uint64, targetAuthID uint64, statusName string) error {
+	if err := uc.authorizeTargetUserManagement(ctx, actorAuthID, targetAuthID); err != nil {
+		return err
 	}
 
 	normalizedStatus := strings.ToLower(strings.TrimSpace(statusName))
@@ -274,6 +310,94 @@ func (uc *UseCase) UpdateUserStatus(ctx context.Context, actorAuthID uint64, tar
 	}
 
 	invalidateStaffCache(ctx, uc.rd, targetAuthID)
+	return nil
+}
+
+func (uc *UseCase) UpdateUserPassword(ctx context.Context, actorAuthID uint64, targetAuthID uint64, input AdminUpdatePasswordInput) error {
+	if err := uc.authorizeTargetUserManagement(ctx, actorAuthID, targetAuthID); err != nil {
+		return err
+	}
+
+	if err := ValidatePassword(input.NewPassword); err != nil {
+		return err
+	}
+
+	hashed, err := utils.HashPassword(input.NewPassword)
+	if err != nil {
+		return errorsx.Internal("No se pudo procesar la nueva contraseña", err)
+	}
+
+	if err := uc.repo.UpdateUserPassword(ctx, targetAuthID, hashed); err != nil {
+		return err
+	}
+
+	revokeUserSessions(ctx, uc.rd, targetAuthID)
+	return nil
+}
+
+func (uc *UseCase) UpdateUserEmail(ctx context.Context, actorAuthID uint64, targetAuthID uint64, input AdminUpdateEmailInput) error {
+	if err := uc.authorizeTargetUserManagement(ctx, actorAuthID, targetAuthID); err != nil {
+		return err
+	}
+
+	normalizedEmail, err := ValidateEmail(input.NewEmail)
+	if err != nil {
+		return err
+	}
+
+	exists, err := uc.repo.ExistsByEmail(ctx, normalizedEmail)
+	if err != nil {
+		return errorsx.Internal("No se pudo validar el correo electrónico", err)
+	}
+	if exists {
+		return errorsx.Conflict("El correo electrónico ya se encuentra registrado")
+	}
+
+	if err := uc.repo.UpdateUserEmailUnconfirmed(ctx, targetAuthID, normalizedEmail); err != nil {
+		if errors.Is(err, errorsx.ErrAlreadyExists) {
+			return errorsx.Conflict("El correo electrónico ya se encuentra registrado")
+		}
+		return err
+	}
+
+	revokeUserSessions(ctx, uc.rd, targetAuthID)
+
+	if uc.mk == nil || uc.rd == nil {
+		return errorsx.Internal("Servicio de verificación de correo no configurado", nil)
+	}
+
+	token, err := uc.mk.NewTokenWithPurpose(fmt.Sprintf("%d", targetAuthID), "", utils.TokenPurposeConfirmAccount, confirmEmailTokenTTL)
+	if err != nil {
+		return errorsx.Internal("No se pudo generar el token de confirmación", err)
+	}
+
+	confirmKey := fmt.Sprintf("%s:%d", templates.CONFIRM_ACCOUNT_PATH, targetAuthID)
+	if err := uc.rd.Set(ctx, confirmKey, token, confirmEmailTokenTTL).Err(); err != nil {
+		return errorsx.Internal("No se pudo almacenar el token de confirmación", err)
+	}
+
+	renderer, err := templates.NewEmailRenderer()
+	if err != nil {
+		return errorsx.Internal("No se pudo preparar la plantilla de correo", err)
+	}
+
+	host := uc.host
+	if host == "" {
+		host = "http://localhost:3000"
+	}
+
+	htmlContent, err := renderer.RenderConfirmAccount(templates.ConfirmAccountData{
+		Name:        normalizedEmail,
+		ConfirmLink: fmt.Sprintf("%s/%s/%s", host, templates.CONFIRM_ACCOUNT_PATH, token),
+	})
+	if err != nil {
+		return errorsx.Internal("No se pudo renderizar el correo de confirmación", err)
+	}
+
+	if err := utils.EnqueueEmail([]string{normalizedEmail}, "Confirmación de nuevo correo electrónico", htmlContent); err != nil {
+		return errorsx.Internal("No se pudo enviar el correo de confirmación", err)
+	}
+
 	return nil
 }
 

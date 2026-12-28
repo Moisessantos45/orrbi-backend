@@ -27,6 +27,8 @@ const (
 	minPasswordLen = 6
 	maxPasswordLen = 72
 
+	confirmEmailTokenTTL = 24 * time.Hour
+
 	cacheKeyStaffProfilePrefix = "staff_profile_"
 )
 
@@ -51,6 +53,14 @@ type UpdateStaffProfileInput struct {
 
 type UpdateUserStatusInput struct {
 	StatusName string `json:"status_name" binding:"required"`
+}
+
+type AdminUpdatePasswordInput struct {
+	NewPassword string `json:"new_password" binding:"required,min=6,max=72"`
+}
+
+type AdminUpdateEmailInput struct {
+	NewEmail string `json:"new_email" binding:"required,email,max=150"`
 }
 
 type RegisterCompanyByStaffInput struct {
@@ -213,6 +223,8 @@ type Repository interface {
 	CreateStaffProfile(ctx context.Context, profile *models.StaffProfile) error
 	UpdateStaffProfile(ctx context.Context, authID uint64, data map[string]any) error
 	UpdateUserStatus(ctx context.Context, targetAuthID uint64, statusUserID uint64) error
+	UpdateUserPassword(ctx context.Context, targetAuthID uint64, passwordHash string) error
+	UpdateUserEmailUnconfirmed(ctx context.Context, targetAuthID uint64, newEmail string) error
 	CreateFile(ctx context.Context, file *models.File) error
 	UpdateAvatarID(ctx context.Context, authID uint64, fileID uint64) error
 	CreateCompany(ctx context.Context, company *models.Company) error
@@ -234,6 +246,8 @@ type Service interface {
 	UpdateMyProfile(ctx context.Context, authID uint64, input UpdateStaffProfileInput) error
 	UploadAvatar(ctx context.Context, authID uint64, slug string, path string, mimeType string, size int64) error
 	UpdateUserStatus(ctx context.Context, actorAuthID uint64, targetAuthID uint64, statusName string) error
+	UpdateUserPassword(ctx context.Context, actorAuthID uint64, targetAuthID uint64, input AdminUpdatePasswordInput) error
+	UpdateUserEmail(ctx context.Context, actorAuthID uint64, targetAuthID uint64, input AdminUpdateEmailInput) error
 	RegisterCompany(ctx context.Context, actorAuthID uint64, input RegisterCompanyByStaffInput) (*RegisteredCompanyResponse, error)
 	ListCompanies(ctx context.Context, actorAuthID uint64, statusID uint64, search string, page int, pageSize int) (*PaginatedCompanies, error)
 	GetCompanyByID(ctx context.Context, actorAuthID uint64, companyID uint64) (*CompanyDetailResponse, error)
@@ -265,6 +279,50 @@ func CanAssignInternalRole(actorRole string, targetRole string) bool {
 		return true
 	}
 	return actor == RoleManager && target != RoleAdmin
+}
+
+func RoleHierarchyRank(role string) int {
+	switch strings.ToLower(strings.TrimSpace(role)) {
+	case RoleAdmin:
+		return 4
+	case RoleManager:
+		return 3
+	case RoleCoordinator:
+		return 2
+	case RoleCompany, "student", "graduate", "external":
+		return 1
+	default:
+		return 0
+	}
+}
+
+func CanManageUserAccount(actorRole string, targetRole string) bool {
+	actor := strings.ToLower(strings.TrimSpace(actorRole))
+	target := strings.ToLower(strings.TrimSpace(targetRole))
+	if target == "" {
+		return false
+	}
+	if actor == RoleAdmin {
+		return true
+	}
+	actorRank := RoleHierarchyRank(actor)
+	targetRank := RoleHierarchyRank(target)
+	return actorRank >= 2 && targetRank > 0 && actorRank > targetRank
+}
+
+func ValidateEmail(email string) (string, error) {
+	normalized := NormalizeEmail(email)
+	if normalized == "" || !utils.EmailRegex.MatchString(normalized) {
+		return "", errorsx.BadRequest("Correo electrónico inválido")
+	}
+	return normalized, nil
+}
+
+func ValidatePassword(password string) error {
+	if len(password) < minPasswordLen || len(password) > maxPasswordLen {
+		return errorsx.BadRequest("La contraseña debe tener entre 6 y 72 caracteres")
+	}
+	return nil
 }
 
 func NormalizeEmail(email string) string {

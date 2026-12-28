@@ -266,6 +266,37 @@ func (r *PostgresRepository) UpdateUserStatus(ctx context.Context, targetAuthID 
 	return nil
 }
 
+func (r *PostgresRepository) UpdateUserPassword(ctx context.Context, targetAuthID uint64, passwordHash string) error {
+	result := r.db.WithContext(ctx).
+		Model(&models.Auth{}).
+		Where("id = ?", targetAuthID).
+		Update("password_hash", passwordHash)
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepository) UpdateUserEmailUnconfirmed(ctx context.Context, targetAuthID uint64, newEmail string) error {
+	result := r.db.WithContext(ctx).
+		Model(&models.Auth{}).
+		Where("id = ?", targetAuthID).
+		Updates(map[string]any{
+			"email":           newEmail,
+			"email_confirmed": false,
+		})
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
 func (r *PostgresRepository) CreateFile(ctx context.Context, file *models.File) error {
 	return helper.TranslateDBError(r.db.WithContext(ctx).Create(file).Error)
 }
