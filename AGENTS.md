@@ -13,5 +13,8 @@ Cualquier modelo o asistente de IA que trabaje en este repositorio debe seguir e
    - Mantener `json:"-"` en los campos de relación de `internal/models/models.go`.
    - No eliminar físicamente catálogos/datos maestros: usar `Active bool` para desactivar o reactivar (`PATCH /:id/status`).
 
-3. **Documentar fases y decisiones:**
+3. **Pruebas en `test/`:**
+   - Todos los archivos de pruebas (`*_test.go`) deben colocarse dentro de la carpeta `test/` en la raíz del proyecto (`package test`), nunca mezclados dentro de `internal/features/<modulo>/`.
+
+4. **Documentar fases y decisiones:**
    - Mantener actualizados los documentos de cada fase y sus decisiones técnicas en `docs/plans/`.
