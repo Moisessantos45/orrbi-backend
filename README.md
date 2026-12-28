@@ -54,7 +54,7 @@ flowchart LR
 
 ### Arquitectura por Features (4 Capas)
 
-Cada módulo de negocio vive aislado en `features/<modulo>/` siguiendo estrictamente una arquitectura en 4 capas (Clean Architecture pragmática):
+Cada módulo de negocio vive aislado en `internal/features/<modulo>/` siguiendo estrictamente una arquitectura en 4 capas (Clean Architecture pragmática):
 
 ```text
 HTTP Request
@@ -95,19 +95,19 @@ orrbi/
 │       ├── connection.go            # Conexión PostgreSQL (pgx/GORM)
 │       ├── initialize.go            # AutoMigrate, extensiones e índices HNSW
 │       └── seed.go                  # Seed transaccional de países, estados y ciudades desde JSON
-├── features/
-│   ├── analytics/                   # KPIs, series temporales, brecha curricular, salarios, geo y embudo
-│   ├── auth/                        # Registro, login web/móvil, PASETO, 2FA TOTP, recuperación
-│   ├── candidate/                   # Perfil de candidato, académico, skills, idiomas, trayectorias, CV
-│   ├── catalog/                     # Catálogos paginados con caché Redis y alta/baja lógica
-│   ├── company/                     # Perfil de empresa, logotipo, reenvío y miembros reclutadores
-│   ├── cv_builder/                  # Generador y compilador de CV en PDF (Typst + LaTeX opcional)
-│   ├── job_offer/                   # Vacantes, PostGIS, auto-etiquetado, duplicados y viabilidad
-│   ├── match/                       # Feed híbrido, interacciones, match inverso, explain y recomendaciones
-│   ├── postulation/                 # Postulaciones, feedback, historial, evaluaciones y transparencia
-│   ├── staff/                       # Gestión de staff, aprobación de empresas y usuarios internos
-│   └── storage/                     # Servicio seguro de archivos (imágenes y PDFs)
 ├── internal/
+│   ├── features/
+│   │   ├── analytics/               # KPIs, series temporales, brecha curricular, salarios, geo y embudo
+│   │   ├── auth/                    # Registro, login web/móvil, PASETO, 2FA TOTP, recuperación
+│   │   ├── candidate/               # Perfil de candidato, académico, skills, idiomas, trayectorias, CV
+│   │   ├── catalog/                 # Catálogos paginados con caché Redis y alta/baja lógica
+│   │   ├── company/                 # Perfil de empresa, logotipo, reenvío y miembros reclutadores
+│   │   ├── cv_builder/              # Generador y compilador de CV en PDF (Typst + LaTeX opcional)
+│   │   ├── job_offer/               # Vacantes, PostGIS, auto-etiquetado, duplicados y viabilidad
+│   │   ├── match/                   # Feed híbrido, interacciones, match inverso, explain y recomendaciones
+│   │   ├── postulation/             # Postulaciones, feedback, historial, evaluaciones y transparencia
+│   │   ├── staff/                   # Gestión de staff, aprobación de empresas y usuarios internos
+│   │   └── storage/                 # Servicio seguro de archivos (imágenes y PDFs)
 │   ├── models/models.go             # 37 entidades GORM (incluyendo PostGIS y pgvector)
 │   ├── routes/                      # Registro modular de rutas y dependencias (deps.go)
 │   └── shared/
@@ -115,12 +115,13 @@ orrbi/
 │       ├── errorsx/                 # Errores de dominio tipados
 │       ├── helper/                  # BindJSON, RespondError y TranslateDBError
 │       ├── middleware/              # Auth, OptionalAuth, RequireRoles, RateLimiter, Idempotency
+│       ├── scheduler/               # Scheduler periódico con Asynq y zona horaria local
 │       ├── templates/               # Plantillas HTML de correo
 │       └── utils/                   # PASETO, paginación, almacenamiento seguro, Mailer
 ├── sql/                             # Scripts SQL idempotentes de catálogos, UASLP, PostGIS y seeds
 └── docs/
     ├── api/                         # Documentación detallada por módulo de la API
-    ├── plans/                       # Bitácora técnica de las 18 fases implementadas
+    ├── plans/                       # Bitácora técnica de las 19 fases implementadas
     └── data/                        # Catálogo geográfico JSON, zonas/carreras UASLP y datos de prueba
 ```
 

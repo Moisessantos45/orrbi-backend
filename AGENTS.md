@@ -6,7 +6,7 @@ Cualquier modelo o asistente de IA que trabaje en este repositorio debe seguir e
    - No escribas comentarios (`//`, `/* */`, etc.) en archivos de código nuevo ni al editar archivos existentes, salvo petición explícita del usuario.
 
 2. **Respetar la estructura del proyecto:**
-   - Cada feature sigue el patrón `features/<modulo>/{domain.go, repository.go, usecase.go, handler.go}`.
+   - Cada feature sigue el patrón `internal/features/<modulo>/{domain.go, repository.go, usecase.go, handler.go}`.
    - Toda creación y validación de entidades `models.*` debe hacerse mediante funciones constructoras (`New<Entidad>`) en `domain.go`, nunca instanciando structs de `models.*` directamente en `usecase.go`.
    - En `repository.go`, usar structs de respuesta personalizados (no modelos originales `models.*`) y consultas únicas con `jsonb_agg` / `jsonb_build_object` (`*Raw []byte` + `json.Unmarshal`) para datos anidados. Separar sub-entidades independientes (skills, idiomas, trayectorias, etc.) en métodos propios. Para listados paginados, usar `utils.ParsePagination`, `models.Pagination` y `baseQuery.Session(&gorm.Session{})` (count + data sessions).
    - Usar `helper.TranslateDBError`, `helper.BindJSON`, `helper.RespondError`, `utils.ValidateParamsId` y `errorsx` para el manejo de parámetros y errores.
