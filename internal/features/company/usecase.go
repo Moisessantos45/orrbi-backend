@@ -241,6 +241,12 @@ func (uc *UseCase) UpdateProfile(ctx context.Context, authID uint64, input Updat
 		return errorsx.BadRequest("ID de autenticación inválido")
 	}
 
+	if email, err := uc.repo.GetAuthEmailByID(ctx, authID); err != nil {
+		return err
+	} else if utils.IsDemoEmail(email) {
+		return errorsx.Forbidden("Las cuentas de demostración no pueden modificar los datos de la empresa")
+	}
+
 	updateData := BuildCompanyUpdateData(input)
 	if len(updateData) == 0 {
 		return errorsx.BadRequest("No se enviaron campos para actualizar")
@@ -261,6 +267,12 @@ func (uc *UseCase) UpdateProfile(ctx context.Context, authID uint64, input Updat
 }
 
 func (uc *UseCase) UploadLogo(ctx context.Context, authID uint64, slug string, path string, mimeType string, size int64) error {
+	if email, err := uc.repo.GetAuthEmailByID(ctx, authID); err != nil {
+		return err
+	} else if utils.IsDemoEmail(email) {
+		return errorsx.Forbidden("Las cuentas de demostración no pueden modificar el logotipo")
+	}
+
 	companyID, err := uc.requireOwnerAccess(ctx, authID)
 	if err != nil {
 		return err

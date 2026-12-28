@@ -546,10 +546,24 @@ func (a *UseCase) Register(ctx context.Context, email string, password string, r
 	return newUser, nil
 }
 
+func (a *UseCase) rejectIfDemoUser(userId uint64) error {
+	user, err := a.repo.GetBasicByID(userId)
+	if err != nil {
+		return err
+	}
+	if user != nil && utils.IsDemoEmail(user.Email) {
+		return errorsx.Forbidden("Las cuentas de demostración no pueden modificar credenciales ni configuración de seguridad")
+	}
+	return nil
+}
+
 func (a *UseCase) ForwardEmailVerification(ctx context.Context, email string) error {
 	normalized := NormalizeEmail(email)
 	if !IsValidEmail(normalized) {
 		return errorsx.BadRequest("Email inválido")
+	}
+	if utils.IsDemoEmail(normalized) {
+		return errorsx.Forbidden("Las cuentas de demostración no requieren confirmación por correo")
 	}
 
 	// Responder silenciosamente si no existe para evitar enumeración de correos
@@ -624,6 +638,9 @@ func (a *UseCase) SendPasswordReset(ctx context.Context, email string) error {
 	if !IsValidEmail(normalized) {
 		return errorsx.BadRequest("Email inválido")
 	}
+	if utils.IsDemoEmail(normalized) {
+		return errorsx.Forbidden("Las cuentas de demostración no pueden restablecer su contraseña")
+	}
 
 	user, err := a.repo.GetBasicByEmail(normalized)
 	if err != nil {
@@ -671,6 +688,9 @@ func (a *UseCase) ResetPassword(ctx context.Context, userId uint64, token string
 	if userId == 0 {
 		return errorsx.BadRequest("ID de usuario inválido")
 	}
+	if err := a.rejectIfDemoUser(userId); err != nil {
+		return err
+	}
 
 	if token == "" {
 		return errorsx.BadRequest("Token inválido o expirado")
@@ -704,6 +724,9 @@ func (a *UseCase) ResetPassword(ctx context.Context, userId uint64, token string
 func (a *UseCase) UpdatePassword(ctx context.Context, userId uint64, currentPassword string, newPassword string) error {
 	if userId == 0 {
 		return errorsx.BadRequest("ID de usuario inválido")
+	}
+	if err := a.rejectIfDemoUser(userId); err != nil {
+		return err
 	}
 
 	if err := ValidatePassword(newPassword); err != nil {
@@ -740,6 +763,9 @@ func (a *UseCase) Deactivate(ctx context.Context, userId uint64) error {
 	if userId == 0 {
 		return errorsx.BadRequest("ID de usuario inválido")
 	}
+	if err := a.rejectIfDemoUser(userId); err != nil {
+		return err
+	}
 
 	disabledStatusID, err := a.repo.GetStatusIDByName(StatusDisabled)
 	if err != nil || disabledStatusID == 0 {
@@ -767,6 +793,9 @@ func (a *UseCase) EnableTWOFA(ctx context.Context, userId uint64) (string, strin
 	}
 	if user == nil {
 		return "", "", errorsx.ErrNotFound
+	}
+	if utils.IsDemoEmail(user.Email) {
+		return "", "", errorsx.Forbidden("Las cuentas de demostración no pueden activar 2FA")
 	}
 
 	uri, secret, err := utils.GenerateTOTP(user.Email, appIssuerName())
@@ -830,6 +859,9 @@ func (a *UseCase) VerifyTOTP(userId uint64, code string) (bool, error) {
 func (a *UseCase) DisableTWOFA(ctx context.Context, userId uint64, password string, code string) error {
 	if userId == 0 {
 		return errorsx.BadRequest("ID de usuario inválido")
+	}
+	if err := a.rejectIfDemoUser(userId); err != nil {
+		return err
 	}
 
 	passwordHash, err := a.repo.GetPasswordHashByID(userId)
@@ -898,10 +930,16 @@ func (a *UseCase) UpdateEmail(ctx context.Context, authID uint64, newEmail strin
 	if authID == 0 {
 		return errorsx.BadRequest("ID de usuario inválido")
 	}
+	if err := a.rejectIfDemoUser(authID); err != nil {
+		return err
+	}
 
 	normalized := NormalizeEmail(newEmail)
 	if !IsValidEmail(normalized) {
 		return errorsx.BadRequest("Email inválido")
+	}
+	if utils.IsDemoEmail(normalized) {
+		return errorsx.Forbidden("No puedes cambiar tu correo a un dominio de demostración")
 	}
 
 	exists, err := a.repo.ExistsByEmail(normalized)

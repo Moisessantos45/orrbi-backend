@@ -17,4 +17,5 @@ Cualquier modelo o asistente de IA que trabaje en este repositorio debe seguir e
    - Todos los archivos de pruebas (`*_test.go`) deben colocarse dentro de la carpeta `test/` en la raíz del proyecto (`package test`), nunca mezclados dentro de `internal/features/<modulo>/`.
 
 4. **Documentar fases y decisiones:**
-   - Mantener actualizados los documentos de cada fase y sus decisiones técnicas en `docs/plans/`.
+   - Mantener actualizados los documentos de cada fase en `docs/plans/`.
+   - Registrar cada nueva idea, análisis y decisión técnica/de producto en un archivo `.md` dedicado dentro de `docs/desicions/`.

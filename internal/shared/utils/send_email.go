@@ -16,6 +16,19 @@ func SendEmailSync(ctx context.Context, to []string, subject string, htmlBody st
 }
 
 func SendEmailSyncWithReplyTo(ctx context.Context, to []string, subject string, htmlBody string, replyTo string) error {
+	filtered := make([]string, 0, len(to))
+	for _, recipient := range to {
+		if IsDemoEmail(recipient) {
+			log.Printf("[DEMO] envío de correo omitido para %s (%s)", recipient, subject)
+			continue
+		}
+		filtered = append(filtered, recipient)
+	}
+	if len(filtered) == 0 {
+		return nil
+	}
+	to = filtered
+
 	log.Println("Intentando enviar correo vía Google SMTP...")
 	err := sendWithGoogle(to, subject, htmlBody, replyTo)
 	if err == nil {

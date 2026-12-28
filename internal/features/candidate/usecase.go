@@ -305,6 +305,12 @@ func (uc *UseCase) UpdateProfile(ctx context.Context, authID uint64, input Updat
 		return errorsx.BadRequest("ID de autenticación inválido")
 	}
 
+	if existing, err := uc.repo.GetByAuthID(ctx, authID); err != nil {
+		return err
+	} else if existing != nil && utils.IsDemoEmail(existing.Email) {
+		return errorsx.Forbidden("Las cuentas de demostración no pueden modificar sus datos de perfil")
+	}
+
 	profileData, err := BuildCandidateUpdateData(input)
 	if err != nil {
 		return err

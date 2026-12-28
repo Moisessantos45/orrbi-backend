@@ -167,6 +167,7 @@ type MemberAccess struct {
 type Repository interface {
 	WithTransaction(fn func(repo Repository) error) error
 	GetAuthRoleByID(ctx context.Context, authID uint64) (string, error)
+	GetAuthEmailByID(ctx context.Context, authID uint64) (string, error)
 	ExistsByEmail(ctx context.Context, email string) (bool, error)
 	GetRoleIDByName(ctx context.Context, name string) (uint64, error)
 	GetStatusUserIDByName(ctx context.Context, name string) (uint64, error)

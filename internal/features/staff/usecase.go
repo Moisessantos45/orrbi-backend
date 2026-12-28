@@ -222,6 +222,12 @@ func (uc *UseCase) UpdateMyProfile(ctx context.Context, authID uint64, input Upd
 		return errorsx.BadRequest("ID de autenticación inválido")
 	}
 
+	if existing, err := uc.repo.GetByAuthID(ctx, authID); err != nil {
+		return err
+	} else if existing != nil && utils.IsDemoEmail(existing.Email) {
+		return errorsx.Forbidden("Las cuentas de demostración no pueden modificar sus datos de perfil")
+	}
+
 	updateData := BuildStaffUpdateData(input)
 	if len(updateData) == 0 {
 		return errorsx.BadRequest("No se enviaron campos para actualizar")
@@ -236,6 +242,12 @@ func (uc *UseCase) UpdateMyProfile(ctx context.Context, authID uint64, input Upd
 }
 
 func (uc *UseCase) UploadAvatar(ctx context.Context, authID uint64, slug string, path string, mimeType string, size int64) error {
+	if existing, err := uc.repo.GetByAuthID(ctx, authID); err != nil {
+		return err
+	} else if existing != nil && utils.IsDemoEmail(existing.Email) {
+		return errorsx.Forbidden("Las cuentas de demostración no pueden modificar su avatar")
+	}
+
 	optimizedPath, optimizedSize, optErr := utils.OptimizeImage(path)
 	if optErr == nil && optimizedPath != "" {
 		path = optimizedPath

@@ -43,6 +43,22 @@ func (r *PostgresRepository) GetAuthRoleByID(ctx context.Context, authID uint64)
 	return roleName, nil
 }
 
+func (r *PostgresRepository) GetAuthEmailByID(ctx context.Context, authID uint64) (string, error) {
+	var email string
+	err := r.db.WithContext(ctx).
+		Model(&models.Auth{}).
+		Select("email").
+		Where("id = ?", authID).
+		Take(&email).Error
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return "", nil
+		}
+		return "", helper.TranslateDBError(err)
+	}
+	return email, nil
+}
+
 func (r *PostgresRepository) GetStatusIDByName(ctx context.Context, name string) (uint64, error) {
 	var id uint64
 	err := r.db.WithContext(ctx).
