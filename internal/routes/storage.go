@@ -2,7 +2,8 @@ package routes
 
 import (
 	"orrbi/config"
-	"orrbi/features/storage"
+
+	"orrbi/internal/features/storage"
 	"orrbi/internal/shared/middleware"
 
 	"github.com/gin-gonic/gin"

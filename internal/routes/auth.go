@@ -2,7 +2,8 @@ package routes
 
 import (
 	"orrbi/config"
-	"orrbi/features/auth"
+
+	"orrbi/internal/features/auth"
 	"orrbi/internal/shared/middleware"
 	"orrbi/internal/shared/utils"
 	"time"

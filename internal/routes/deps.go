@@ -3,17 +3,18 @@ package routes
 import (
 	"orrbi/config"
 	"orrbi/config/db"
-	"orrbi/features/analytics"
-	"orrbi/features/auth"
-	"orrbi/features/candidate"
-	"orrbi/features/catalog"
-	"orrbi/features/company"
-	cvbuilder "orrbi/features/cv_builder"
-	joboffer "orrbi/features/job_offer"
-	"orrbi/features/match"
-	"orrbi/features/postulation"
-	"orrbi/features/staff"
-	"orrbi/features/storage"
+
+	"orrbi/internal/features/analytics"
+	"orrbi/internal/features/auth"
+	"orrbi/internal/features/candidate"
+	"orrbi/internal/features/catalog"
+	"orrbi/internal/features/company"
+	cvbuilder "orrbi/internal/features/cv_builder"
+	joboffer "orrbi/internal/features/job_offer"
+	"orrbi/internal/features/match"
+	"orrbi/internal/features/postulation"
+	"orrbi/internal/features/staff"
+	"orrbi/internal/features/storage"
 	"orrbi/internal/shared/embeddings"
 	"orrbi/internal/shared/middleware"
 	"orrbi/internal/shared/utils"
@@ -23,18 +24,18 @@ import (
 )
 
 var (
-	maker       *utils.PasetoMaker
-	analyticsUc analytics.Service
-	authUc      auth.Service
-	candidateUc candidate.Service
-	catalogUc   catalog.Service
+	maker         *utils.PasetoMaker
+	analyticsUc   analytics.Service
+	authUc        auth.Service
+	candidateUc   candidate.Service
+	catalogUc     catalog.Service
 	companyUc     company.Service
 	cvBuilderUc   cvbuilder.Service
 	jobOfferUc    joboffer.Service
 	matchUc       match.Service
 	postulationUc postulation.Service
 	staffUc       staff.Service
-	storageUc   storage.Service
+	storageUc     storage.Service
 )
 
 func Init() {

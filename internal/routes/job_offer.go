@@ -1,8 +1,8 @@
 package routes
 
 import (
-	joboffer "orrbi/features/job_offer"
-	"orrbi/features/staff"
+	joboffer "orrbi/internal/features/job_offer"
+	"orrbi/internal/features/staff"
 
 	"github.com/gin-gonic/gin"
 )

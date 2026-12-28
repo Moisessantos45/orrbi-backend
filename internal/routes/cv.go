@@ -2,7 +2,8 @@ package routes
 
 import (
 	"orrbi/config"
-	cvbuilder "orrbi/features/cv_builder"
+
+	cvbuilder "orrbi/internal/features/cv_builder"
 	"orrbi/internal/shared/middleware"
 
 	"github.com/gin-gonic/gin"

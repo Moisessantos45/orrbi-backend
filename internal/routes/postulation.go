@@ -1,7 +1,7 @@
 package routes
 
 import (
-	"orrbi/features/postulation"
+	"orrbi/internal/features/postulation"
 
 	"github.com/gin-gonic/gin"
 )

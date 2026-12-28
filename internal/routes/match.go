@@ -1,7 +1,7 @@
 package routes
 
 import (
-	"orrbi/features/match"
+	"orrbi/internal/features/match"
 
 	"github.com/gin-gonic/gin"
 )
