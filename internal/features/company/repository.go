@@ -120,23 +120,20 @@ func (r *PostgresRepository) GetStatusUserIDByName(ctx context.Context, name str
 }
 
 func (r *PostgresRepository) GetMemberAccessByAuthID(ctx context.Context, authID uint64) (*MemberAccess, error) {
-	var row struct {
-		CompanyID uint64 `gorm:"column:company_id"`
-		Role      string `gorm:"column:role"`
-	}
+	var access MemberAccess
 	err := r.db.WithContext(ctx).
 		Table("company_members").
 		Select("company_members.company_id, company_members.role").
 		Joins("JOIN companies ON companies.id = company_members.company_id AND companies.deleted_at IS NULL").
 		Where("company_members.auth_id = ? AND company_members.active = ? AND company_members.deleted_at IS NULL", authID, true).
-		Take(&row).Error
+		Take(&access).Error
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
 			return nil, nil
 		}
 		return nil, helper.TranslateDBError(err)
 	}
-	return &MemberAccess{CompanyID: row.CompanyID, Role: row.Role}, nil
+	return &access, nil
 }
 
 func (r *PostgresRepository) GetMemberAuthIDByID(ctx context.Context, companyID uint64, memberID uint64) (uint64, error) {
@@ -156,23 +153,20 @@ func (r *PostgresRepository) GetMemberAuthIDByID(ctx context.Context, companyID 
 }
 
 func (r *PostgresRepository) GetCompanyStatusByID(ctx context.Context, companyID uint64) (uint64, string, error) {
-	var row struct {
-		StatusID   uint64 `gorm:"column:status_company_id"`
-		StatusName string `gorm:"column:status_name"`
-	}
+	var status CompanyStatusInfo
 	err := r.db.WithContext(ctx).
 		Table("companies").
 		Select("companies.status_company_id, status_companies.name AS status_name").
 		Joins("JOIN status_companies ON status_companies.id = companies.status_company_id").
 		Where("companies.id = ? AND companies.deleted_at IS NULL", companyID).
-		Take(&row).Error
+		Take(&status).Error
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
 			return 0, "", nil
 		}
 		return 0, "", helper.TranslateDBError(err)
 	}
-	return row.StatusID, row.StatusName, nil
+	return status.StatusID, status.StatusName, nil
 }
 
 func (r *PostgresRepository) GetCompanyMemberAuthIDs(ctx context.Context, companyID uint64) ([]uint64, error) {

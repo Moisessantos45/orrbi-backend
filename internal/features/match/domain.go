@@ -263,10 +263,20 @@ type DigestOfferItem struct {
 }
 
 type CandidateDigestPayload struct {
-	AuthID        uint64            `json:"auth_id"`
-	Email         string            `json:"email"`
-	CandidateName string            `json:"candidate_name"`
-	Offers        []DigestOfferItem `json:"offers"`
+	AuthID        uint64            `json:"auth_id" gorm:"column:auth_id"`
+	Email         string            `json:"email" gorm:"column:email"`
+	CandidateName string            `json:"candidate_name" gorm:"column:candidate_name"`
+	OffersRaw     []byte            `json:"-" gorm:"column:offers_raw"`
+	Offers        []DigestOfferItem `json:"offers" gorm:"-"`
+}
+
+type CandidateVectorPair struct {
+	InterestVector *pgvector.Vector `gorm:"column:interest_vector"`
+	BaseVector     *pgvector.Vector `gorm:"column:base_vector"`
+}
+
+type JobOfferEmbeddingRow struct {
+	Embedding *pgvector.Vector `gorm:"column:embedding"`
 }
 
 type Repository interface {

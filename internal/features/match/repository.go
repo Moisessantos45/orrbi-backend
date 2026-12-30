@@ -69,43 +69,38 @@ func (r *PostgresRepository) UpsertInteraction(ctx context.Context, interaction 
 }
 
 func (r *PostgresRepository) GetCandidateInterestVector(ctx context.Context, authID uint64) (*pgvector.Vector, error) {
-	var row struct {
-		InterestVector *pgvector.Vector `gorm:"column:interest_vector"`
-		BaseVector     *pgvector.Vector `gorm:"column:base_vector"`
-	}
+	var pair CandidateVectorPair
 	err := r.db.WithContext(ctx).
 		Table("candidate_matches").
 		Select("interest_vector, base_vector").
 		Where("auth_id = ?", authID).
-		Take(&row).Error
+		Take(&pair).Error
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
 			return nil, nil
 		}
 		return nil, helper.TranslateDBError(err)
 	}
-	if row.InterestVector != nil {
-		return row.InterestVector, nil
+	if pair.InterestVector != nil {
+		return pair.InterestVector, nil
 	}
-	return row.BaseVector, nil
+	return pair.BaseVector, nil
 }
 
 func (r *PostgresRepository) GetJobOfferEmbedding(ctx context.Context, jobOfferID uint64) (*pgvector.Vector, error) {
-	var row struct {
-		Embedding *pgvector.Vector `gorm:"column:embedding"`
-	}
+	var emb JobOfferEmbeddingRow
 	err := r.db.WithContext(ctx).
 		Table("job_offer_vectors").
 		Select("embedding").
 		Where("job_offer_id = ?", jobOfferID).
-		Take(&row).Error
+		Take(&emb).Error
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
 			return nil, nil
 		}
 		return nil, helper.TranslateDBError(err)
 	}
-	return row.Embedding, nil
+	return emb.Embedding, nil
 }
 
 func (r *PostgresRepository) UpsertCandidateInterestVector(ctx context.Context, authID uint64, vec pgvector.Vector) error {
@@ -769,12 +764,7 @@ func (r *PostgresRepository) CountPublishedActiveOffers(ctx context.Context) (in
 }
 
 func (r *PostgresRepository) GetDigestCandidatesBatch(ctx context.Context, lastAuthID uint64, batchSize int, topN int, minScore float64) ([]CandidateDigestPayload, uint64, int, error) {
-	var rows []struct {
-		AuthID        uint64
-		Email         string
-		CandidateName string
-		OffersRaw     []byte
-	}
+	candidates := make([]CandidateDigestPayload, 0)
 
 	sql := `
 		WITH candidate_batch AS (
@@ -898,36 +888,30 @@ func (r *PostgresRepository) GetDigestCandidatesBatch(ctx context.Context, lastA
 		ORDER BY cb.auth_id ASC
 	`
 
-	if err := r.db.WithContext(ctx).Raw(sql, StatusUserEnabled, lastAuthID, batchSize, StatusJobOfferPublished, topN, minScore).Find(&rows).Error; err != nil {
+	if err := r.db.WithContext(ctx).Raw(sql, StatusUserEnabled, lastAuthID, batchSize, StatusJobOfferPublished, topN, minScore).Find(&candidates).Error; err != nil {
 		return nil, lastAuthID, 0, helper.TranslateDBError(err)
 	}
 
-	if len(rows) == 0 {
+	if len(candidates) == 0 {
 		return []CandidateDigestPayload{}, lastAuthID, 0, nil
 	}
 
-	maxAuthID := rows[len(rows)-1].AuthID
-	payloads := make([]CandidateDigestPayload, 0, len(rows))
+	maxAuthID := candidates[len(candidates)-1].AuthID
+	payloads := make([]CandidateDigestPayload, 0, len(candidates))
 
-	for _, row := range rows {
-		var offers []DigestOfferItem
-		if len(row.OffersRaw) > 0 && string(row.OffersRaw) != "null" {
-			if err := json.Unmarshal(row.OffersRaw, &offers); err != nil {
-				return nil, maxAuthID, len(rows), err
+	for i := range candidates {
+		if len(candidates[i].OffersRaw) > 0 && string(candidates[i].OffersRaw) != "null" {
+			if err := json.Unmarshal(candidates[i].OffersRaw, &candidates[i].Offers); err != nil {
+				return nil, maxAuthID, len(candidates), err
 			}
 		}
-		if len(offers) == 0 {
+		if len(candidates[i].Offers) == 0 {
 			continue
 		}
-		payloads = append(payloads, CandidateDigestPayload{
-			AuthID:        row.AuthID,
-			Email:         row.Email,
-			CandidateName: row.CandidateName,
-			Offers:        offers,
-		})
+		payloads = append(payloads, candidates[i])
 	}
 
-	return payloads, maxAuthID, len(rows), nil
+	return payloads, maxAuthID, len(candidates), nil
 }
 
 func (r *PostgresRepository) RecordSentRecommendations(ctx context.Context, logs []models.JobRecommendationLog) error {

@@ -47,27 +47,21 @@ func (r *PostgresRepository) GetAuthRoleByID(ctx context.Context, authID uint64)
 }
 
 func (r *PostgresRepository) GetCompanyMembershipByAuthID(ctx context.Context, authID uint64) (*CompanyMembership, error) {
-	var row struct {
-		CompanyID         uint64 `gorm:"column:company_id"`
-		CompanyStatusName string `gorm:"column:status_name"`
-	}
+	var membership CompanyMembership
 	err := r.db.WithContext(ctx).
 		Table("company_members").
 		Select("company_members.company_id, status_companies.name AS status_name").
 		Joins("JOIN companies ON companies.id = company_members.company_id AND companies.deleted_at IS NULL").
 		Joins("JOIN status_companies ON status_companies.id = companies.status_company_id").
 		Where("company_members.auth_id = ? AND company_members.active = ? AND company_members.deleted_at IS NULL", authID, true).
-		Take(&row).Error
+		Take(&membership).Error
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
 			return nil, nil
 		}
 		return nil, helper.TranslateDBError(err)
 	}
-	return &CompanyMembership{
-		CompanyID:         row.CompanyID,
-		CompanyStatusName: row.CompanyStatusName,
-	}, nil
+	return &membership, nil
 }
 
 func (r *PostgresRepository) GetStatusIDByName(ctx context.Context, name string) (uint64, error) {
@@ -103,18 +97,7 @@ func (r *PostgresRepository) GetModalityNameByID(ctx context.Context, modalityID
 }
 
 func (r *PostgresRepository) GetOfferStateByID(ctx context.Context, offerID uint64) (*OfferStateSnapshot, error) {
-	var row struct {
-		ID            uint64   `gorm:"column:id"`
-		CompanyID     uint64   `gorm:"column:company_id"`
-		StatusID      uint64   `gorm:"column:status_job_offer_id"`
-		StatusName    string   `gorm:"column:status_name"`
-		JobModalityID uint64   `gorm:"column:job_modality_id"`
-		ForStudents   bool     `gorm:"column:for_students"`
-		ForGraduates  bool     `gorm:"column:for_graduates"`
-		ForExternals  bool     `gorm:"column:for_externals"`
-		Latitude      *float64 `gorm:"column:latitude"`
-		Longitude     *float64 `gorm:"column:longitude"`
-	}
+	var state OfferStateSnapshot
 	err := r.db.WithContext(ctx).
 		Table("job_offers").
 		Select(`
@@ -131,45 +114,31 @@ func (r *PostgresRepository) GetOfferStateByID(ctx context.Context, offerID uint
 		`).
 		Joins("JOIN status_job_offers ON status_job_offers.id = job_offers.status_job_offer_id").
 		Where("job_offers.id = ? AND job_offers.deleted_at IS NULL", offerID).
-		Take(&row).Error
+		Take(&state).Error
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
 			return nil, nil
 		}
 		return nil, helper.TranslateDBError(err)
 	}
-	return &OfferStateSnapshot{
-		ID:            row.ID,
-		CompanyID:     row.CompanyID,
-		StatusID:      row.StatusID,
-		StatusName:    row.StatusName,
-		JobModalityID: row.JobModalityID,
-		ForStudents:   row.ForStudents,
-		ForGraduates:  row.ForGraduates,
-		ForExternals:  row.ForExternals,
-		Latitude:      row.Latitude,
-		Longitude:     row.Longitude,
-	}, nil
+	return &state, nil
 }
 
 func (r *PostgresRepository) GetOfferNotificationContact(ctx context.Context, offerID uint64) (string, string, error) {
-	var row struct {
-		Email string `gorm:"column:email"`
-		Title string `gorm:"column:title"`
-	}
+	var contact OfferNotificationContact
 	err := r.db.WithContext(ctx).
 		Table("job_offers").
 		Select("auths.email, job_offers.title").
 		Joins("JOIN auths ON auths.id = job_offers.auth_id").
 		Where("job_offers.id = ? AND job_offers.deleted_at IS NULL", offerID).
-		Take(&row).Error
+		Take(&contact).Error
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
 			return "", "", nil
 		}
 		return "", "", helper.TranslateDBError(err)
 	}
-	return row.Email, row.Title, nil
+	return contact.Email, contact.Title, nil
 }
 
 func (r *PostgresRepository) getDetailsWhere(ctx context.Context, viewerAuthID uint64, whereClause string, args ...any) (*JobOfferDetailResponse, error) {
@@ -694,12 +663,7 @@ func (r *PostgresRepository) FindSimilarOffersByCompany(ctx context.Context, off
 }
 
 func (r *PostgresRepository) EvaluateOfferVectorBenchmark(ctx context.Context, offerID uint64) (VectorBenchmarkResult, error) {
-	var row struct {
-		GoodCount int64
-		BadCount  int64
-		SimGood   *float64
-		SimBad    *float64
-	}
+	var res VectorBenchmarkResult
 
 	sql := `
 		WITH offer_ratings AS (
@@ -756,20 +720,13 @@ func (r *PostgresRepository) EvaluateOfferVectorBenchmark(ctx context.Context, o
 		LEFT JOIN target t ON TRUE
 	`
 
-	if err := r.db.WithContext(ctx).Raw(sql, MinReviewsPerBenchmarkOffer, offerID, offerID, offerID).Find(&row).Error; err != nil {
+	if err := r.db.WithContext(ctx).Raw(sql, MinReviewsPerBenchmarkOffer, offerID, offerID, offerID).Find(&res).Error; err != nil {
 		return VectorBenchmarkResult{}, helper.TranslateDBError(err)
 	}
 
-	res := VectorBenchmarkResult{
-		GoodSampleCount:   row.GoodCount,
-		BadSampleCount:    row.BadCount,
-		SimilarityToBest:  row.SimGood,
-		SimilarityToWorst: row.SimBad,
-	}
-
-	if row.GoodCount >= MinBenchmarkOffersPerGroup && row.BadCount >= MinBenchmarkOffersPerGroup && row.SimGood != nil && row.SimBad != nil {
+	if res.GoodSampleCount >= MinBenchmarkOffersPerGroup && res.BadSampleCount >= MinBenchmarkOffersPerGroup && res.SimilarityToBest != nil && res.SimilarityToWorst != nil {
 		res.BenchmarkActive = true
-		rawScore := 50.0 + (*row.SimGood-*row.SimBad)*250.0
+		rawScore := 50.0 + (*res.SimilarityToBest-*res.SimilarityToWorst)*250.0
 		clamped := math.Max(0.0, math.Min(100.0, rawScore))
 		rounded := math.Round(clamped*100) / 100
 		res.VectorScore = &rounded

@@ -160,8 +160,13 @@ type PaginatedApprovalLogs struct {
 }
 
 type MemberAccess struct {
-	CompanyID uint64
-	Role      string
+	CompanyID uint64 `gorm:"column:company_id"`
+	Role      string `gorm:"column:role"`
+}
+
+type CompanyStatusInfo struct {
+	StatusID   uint64 `gorm:"column:status_company_id"`
+	StatusName string `gorm:"column:status_name"`
 }
 
 type Repository interface {

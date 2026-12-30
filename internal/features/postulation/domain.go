@@ -182,45 +182,57 @@ type PostulationReviewResponse struct {
 }
 
 type CompanyTransparencyResponse struct {
-	CompanyID                  uint64   `json:"company_id"`
-	TotalReviews               int64    `json:"total_reviews"`
-	HasEnoughReviews           bool     `json:"has_enough_reviews"`
-	AvgClarity                 *float64 `json:"avg_clarity,omitempty"`
-	AvgTransparency            *float64 `json:"avg_transparency,omitempty"`
-	AvgResponseTime            *float64 `json:"avg_response_time,omitempty"`
-	AvgFeedback                *float64 `json:"avg_feedback,omitempty"`
-	OverallRating              *float64 `json:"overall_rating,omitempty"`
-	TotalPostulationsEvaluated int64    `json:"total_postulations_evaluated"`
-	ResponseRate               float64  `json:"response_rate"`
-	AvgResponseHours           *float64 `json:"avg_response_hours,omitempty"`
+	CompanyID                  uint64   `json:"company_id" gorm:"-"`
+	TotalReviews               int64    `json:"total_reviews" gorm:"column:total_reviews"`
+	HasEnoughReviews           bool     `json:"has_enough_reviews" gorm:"-"`
+	AvgClarity                 *float64 `json:"avg_clarity,omitempty" gorm:"column:avg_clarity"`
+	AvgTransparency            *float64 `json:"avg_transparency,omitempty" gorm:"column:avg_transparency"`
+	AvgResponseTime            *float64 `json:"avg_response_time,omitempty" gorm:"column:avg_response_time"`
+	AvgFeedback                *float64 `json:"avg_feedback,omitempty" gorm:"column:avg_feedback"`
+	OverallRating              *float64 `json:"overall_rating,omitempty" gorm:"column:overall_rating"`
+	TotalPostulationsEvaluated int64    `json:"total_postulations_evaluated" gorm:"-"`
+	ResponseRate               float64  `json:"response_rate" gorm:"-"`
+	AvgResponseHours           *float64 `json:"avg_response_hours,omitempty" gorm:"-"`
+}
+
+type CompanyResponseAggregate struct {
+	TotalPostulations int64    `gorm:"column:total_postulations"`
+	RespondedCount    int64    `gorm:"column:responded_count"`
+	AvgResponseHours  *float64 `gorm:"column:avg_response_hours"`
 }
 
 type CandidateEligibility struct {
-	ProfileID         uint64
-	CandidateType     string
-	CurriculumVitaeID *uint64
+	ProfileID         uint64  `gorm:"column:id"`
+	CandidateType     string  `gorm:"column:candidate_type"`
+	CurriculumVitaeID *uint64 `gorm:"column:curriculum_vitae_id"`
 }
 
 type OfferApplySnapshot struct {
-	ID             uint64
-	CompanyID      uint64
-	StatusName     string
-	ForStudents    bool
-	ForGraduates   bool
-	ForExternals   bool
-	ExpirationDate time.Time
+	ID             uint64    `gorm:"column:id"`
+	CompanyID      uint64    `gorm:"column:company_id"`
+	StatusName     string    `gorm:"column:status_name"`
+	ForStudents    bool      `gorm:"column:for_students"`
+	ForGraduates   bool      `gorm:"column:for_graduates"`
+	ForExternals   bool      `gorm:"column:for_externals"`
+	ExpirationDate time.Time `gorm:"column:expiration_date"`
 }
 
 type PostulationStateSnapshot struct {
-	ID                  uint64
-	AuthID              uint64
-	JobOfferID          uint64
-	CompanyID           uint64
-	StatusID            uint64
-	StatusName          string
-	OfferStatusName     string
-	OfferExpirationDate time.Time
-	CreatedAt           time.Time
+	ID                  uint64    `gorm:"column:id"`
+	AuthID              uint64    `gorm:"column:auth_id"`
+	JobOfferID          uint64    `gorm:"column:job_offer_id"`
+	CompanyID           uint64    `gorm:"column:company_id"`
+	StatusID            uint64    `gorm:"column:status_postulation_id"`
+	StatusName          string    `gorm:"column:status_name"`
+	OfferStatusName     string    `gorm:"column:offer_status_name"`
+	OfferExpirationDate time.Time `gorm:"column:offer_expiration_date"`
+	CreatedAt           time.Time `gorm:"column:created_at"`
+}
+
+type PostulationNotificationContact struct {
+	Email         string `gorm:"column:email"`
+	CandidateName string `gorm:"column:candidate_name"`
+	OfferTitle    string `gorm:"column:offer_title"`
 }
 
 type Repository interface {

@@ -30,39 +30,23 @@ func (r *PostgresRepository) WithTransaction(fn func(repo Repository) error) err
 }
 
 func (r *PostgresRepository) GetCandidateEligibility(ctx context.Context, authID uint64) (*CandidateEligibility, error) {
-	var row struct {
-		ProfileID         uint64  `gorm:"column:id"`
-		CandidateType     string  `gorm:"column:candidate_type"`
-		CurriculumVitaeID *uint64 `gorm:"column:curriculum_vitae_id"`
-	}
+	var eligibility CandidateEligibility
 	err := r.db.WithContext(ctx).
 		Table("candidate_profiles").
 		Select("id, candidate_type, curriculum_vitae_id").
 		Where("auth_id = ? AND deleted_at IS NULL", authID).
-		Take(&row).Error
+		Take(&eligibility).Error
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
 			return nil, nil
 		}
 		return nil, helper.TranslateDBError(err)
 	}
-	return &CandidateEligibility{
-		ProfileID:         row.ProfileID,
-		CandidateType:     row.CandidateType,
-		CurriculumVitaeID: row.CurriculumVitaeID,
-	}, nil
+	return &eligibility, nil
 }
 
 func (r *PostgresRepository) GetOfferForApply(ctx context.Context, offerID uint64) (*OfferApplySnapshot, error) {
-	var row struct {
-		ID             uint64    `gorm:"column:id"`
-		CompanyID      uint64    `gorm:"column:company_id"`
-		StatusName     string    `gorm:"column:status_name"`
-		ForStudents    bool      `gorm:"column:for_students"`
-		ForGraduates   bool      `gorm:"column:for_graduates"`
-		ForExternals   bool      `gorm:"column:for_externals"`
-		ExpirationDate time.Time `gorm:"column:expiration_date"`
-	}
+	var offer OfferApplySnapshot
 	err := r.db.WithContext(ctx).
 		Table("job_offers").
 		Select(`
@@ -76,22 +60,14 @@ func (r *PostgresRepository) GetOfferForApply(ctx context.Context, offerID uint6
 		`).
 		Joins("JOIN status_job_offers ON status_job_offers.id = job_offers.status_job_offer_id").
 		Where("job_offers.id = ? AND job_offers.deleted_at IS NULL", offerID).
-		Take(&row).Error
+		Take(&offer).Error
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
 			return nil, nil
 		}
 		return nil, helper.TranslateDBError(err)
 	}
-	return &OfferApplySnapshot{
-		ID:             row.ID,
-		CompanyID:      row.CompanyID,
-		StatusName:     row.StatusName,
-		ForStudents:    row.ForStudents,
-		ForGraduates:   row.ForGraduates,
-		ForExternals:   row.ForExternals,
-		ExpirationDate: row.ExpirationDate,
-	}, nil
+	return &offer, nil
 }
 
 func (r *PostgresRepository) GetCompanyIDByMemberAuthID(ctx context.Context, authID uint64) (uint64, error) {
@@ -156,17 +132,7 @@ func (r *PostgresRepository) ExistsByAuthAndOffer(ctx context.Context, authID ui
 }
 
 func (r *PostgresRepository) GetStateByID(ctx context.Context, postulationID uint64) (*PostulationStateSnapshot, error) {
-	var row struct {
-		ID         uint64 `gorm:"column:id"`
-		AuthID     uint64 `gorm:"column:auth_id"`
-		JobOfferID uint64 `gorm:"column:job_offer_id"`
-		CompanyID  uint64 `gorm:"column:company_id"`
-		StatusID   uint64 `gorm:"column:status_postulation_id"`
-		StatusName          string    `gorm:"column:status_name"`
-		OfferStatusName     string    `gorm:"column:offer_status_name"`
-		OfferExpirationDate time.Time `gorm:"column:offer_expiration_date"`
-		CreatedAt           time.Time `gorm:"column:created_at"`
-	}
+	var state PostulationStateSnapshot
 	err := r.db.WithContext(ctx).
 		Table("postulations").
 		Select(`
@@ -184,32 +150,18 @@ func (r *PostgresRepository) GetStateByID(ctx context.Context, postulationID uin
 		Joins("JOIN status_job_offers ON status_job_offers.id = job_offers.status_job_offer_id").
 		Joins("JOIN status_postulations ON status_postulations.id = postulations.status_postulation_id").
 		Where("postulations.id = ? AND postulations.deleted_at IS NULL", postulationID).
-		Take(&row).Error
+		Take(&state).Error
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
 			return nil, nil
 		}
 		return nil, helper.TranslateDBError(err)
 	}
-	return &PostulationStateSnapshot{
-		ID:                  row.ID,
-		AuthID:              row.AuthID,
-		JobOfferID:          row.JobOfferID,
-		CompanyID:           row.CompanyID,
-		StatusID:            row.StatusID,
-		StatusName:          row.StatusName,
-		OfferStatusName:     row.OfferStatusName,
-		OfferExpirationDate: row.OfferExpirationDate,
-		CreatedAt:           row.CreatedAt,
-	}, nil
+	return &state, nil
 }
 
 func (r *PostgresRepository) GetNotificationContact(ctx context.Context, postulationID uint64) (string, string, string, error) {
-	var row struct {
-		Email         string `gorm:"column:email"`
-		CandidateName string `gorm:"column:candidate_name"`
-		OfferTitle    string `gorm:"column:offer_title"`
-	}
+	var contact PostulationNotificationContact
 	err := r.db.WithContext(ctx).
 		Table("postulations").
 		Select(`
@@ -221,14 +173,14 @@ func (r *PostgresRepository) GetNotificationContact(ctx context.Context, postula
 		Joins("LEFT JOIN candidate_profiles cp ON cp.auth_id = postulations.auth_id AND cp.deleted_at IS NULL").
 		Joins("JOIN job_offers ON job_offers.id = postulations.job_offer_id").
 		Where("postulations.id = ? AND postulations.deleted_at IS NULL", postulationID).
-		Take(&row).Error
+		Take(&contact).Error
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
 			return "", "", "", nil
 		}
 		return "", "", "", helper.TranslateDBError(err)
 	}
-	return row.Email, row.CandidateName, row.OfferTitle, nil
+	return contact.Email, contact.CandidateName, contact.OfferTitle, nil
 }
 
 func (r *PostgresRepository) getDetailsWhere(ctx context.Context, whereClause string, args ...any) (*PostulationDetailResponse, error) {
@@ -593,13 +545,8 @@ func (r *PostgresRepository) CreateReview(ctx context.Context, review *models.Po
 }
 
 func (r *PostgresRepository) GetCompanyTransparency(ctx context.Context, companyID uint64) (*CompanyTransparencyResponse, error) {
-	var reviewAgg struct {
-		TotalReviews    int64
-		AvgClarity      *float64
-		AvgTransparency *float64
-		AvgResponseTime *float64
-		AvgFeedback     *float64
-		OverallRating   *float64
+	out := &CompanyTransparencyResponse{
+		CompanyID: companyID,
 	}
 
 	if err := r.db.WithContext(ctx).
@@ -614,15 +561,11 @@ func (r *PostgresRepository) GetCompanyTransparency(ctx context.Context, company
 			FROM postulation_reviews
 			WHERE company_id = ?
 		`, companyID).
-		Find(&reviewAgg).Error; err != nil {
+		Find(out).Error; err != nil {
 		return nil, helper.TranslateDBError(err)
 	}
 
-	var responseAgg struct {
-		TotalPostulations int64
-		RespondedCount    int64
-		AvgResponseHours  *float64
-	}
+	var responseAgg CompanyResponseAggregate
 
 	if err := r.db.WithContext(ctx).
 		Raw(`
@@ -656,20 +599,16 @@ func (r *PostgresRepository) GetCompanyTransparency(ctx context.Context, company
 		return nil, helper.TranslateDBError(err)
 	}
 
-	out := &CompanyTransparencyResponse{
-		CompanyID:                  companyID,
-		TotalReviews:               reviewAgg.TotalReviews,
-		HasEnoughReviews:           reviewAgg.TotalReviews >= MinReviewsForPublicRating,
-		TotalPostulationsEvaluated: responseAgg.TotalPostulations,
-		AvgResponseHours:           responseAgg.AvgResponseHours,
-	}
+	out.HasEnoughReviews = out.TotalReviews >= MinReviewsForPublicRating
+	out.TotalPostulationsEvaluated = responseAgg.TotalPostulations
+	out.AvgResponseHours = responseAgg.AvgResponseHours
 
-	if out.HasEnoughReviews {
-		out.AvgClarity = reviewAgg.AvgClarity
-		out.AvgTransparency = reviewAgg.AvgTransparency
-		out.AvgResponseTime = reviewAgg.AvgResponseTime
-		out.AvgFeedback = reviewAgg.AvgFeedback
-		out.OverallRating = reviewAgg.OverallRating
+	if !out.HasEnoughReviews {
+		out.AvgClarity = nil
+		out.AvgTransparency = nil
+		out.AvgResponseTime = nil
+		out.AvgFeedback = nil
+		out.OverallRating = nil
 	}
 
 	if responseAgg.TotalPostulations > 0 {

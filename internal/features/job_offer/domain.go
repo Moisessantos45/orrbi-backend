@@ -312,12 +312,12 @@ type ViabilityCheckItem struct {
 }
 
 type VectorBenchmarkResult struct {
-	BenchmarkActive   bool     `json:"benchmark_active"`
-	GoodSampleCount   int64    `json:"good_sample_count"`
-	BadSampleCount    int64    `json:"bad_sample_count"`
-	SimilarityToBest  *float64 `json:"similarity_to_best,omitempty"`
-	SimilarityToWorst *float64 `json:"similarity_to_worst,omitempty"`
-	VectorScore       *float64 `json:"vector_score,omitempty"`
+	BenchmarkActive   bool     `json:"benchmark_active" gorm:"-"`
+	GoodSampleCount   int64    `json:"good_sample_count" gorm:"column:good_count"`
+	BadSampleCount    int64    `json:"bad_sample_count" gorm:"column:bad_count"`
+	SimilarityToBest  *float64 `json:"similarity_to_best,omitempty" gorm:"column:sim_good"`
+	SimilarityToWorst *float64 `json:"similarity_to_worst,omitempty" gorm:"column:sim_bad"`
+	VectorScore       *float64 `json:"vector_score,omitempty" gorm:"-"`
 }
 
 type JobOfferViabilityResponse struct {
@@ -332,21 +332,26 @@ type JobOfferViabilityResponse struct {
 }
 
 type CompanyMembership struct {
-	CompanyID         uint64
-	CompanyStatusName string
+	CompanyID         uint64 `gorm:"column:company_id"`
+	CompanyStatusName string `gorm:"column:status_name"`
 }
 
 type OfferStateSnapshot struct {
-	ID            uint64
-	CompanyID     uint64
-	StatusID      uint64
-	StatusName    string
-	JobModalityID uint64
-	ForStudents   bool
-	ForGraduates  bool
-	ForExternals  bool
-	Latitude      *float64
-	Longitude     *float64
+	ID            uint64   `gorm:"column:id"`
+	CompanyID     uint64   `gorm:"column:company_id"`
+	StatusID      uint64   `gorm:"column:status_job_offer_id"`
+	StatusName    string   `gorm:"column:status_name"`
+	JobModalityID uint64   `gorm:"column:job_modality_id"`
+	ForStudents   bool     `gorm:"column:for_students"`
+	ForGraduates  bool     `gorm:"column:for_graduates"`
+	ForExternals  bool     `gorm:"column:for_externals"`
+	Latitude      *float64 `gorm:"column:latitude"`
+	Longitude     *float64 `gorm:"column:longitude"`
+}
+
+type OfferNotificationContact struct {
+	Email string `gorm:"column:email"`
+	Title string `gorm:"column:title"`
 }
 
 type Repository interface {
