@@ -25,6 +25,9 @@ const (
 	StatusCompanyApproved    = "aprobada"
 	StatusCompanyRejected    = "rechazada"
 	StatusCompanySuspended   = "suspendida"
+	StatusFormActive         = "activo"
+	FormTypeGraduation       = "graduation"
+	FormContextGraduation    = "graduation"
 	MemberRoleOwner          = "owner"
 
 	minPasswordLen    = 6
@@ -409,6 +412,9 @@ type Repository interface {
 	UpdateAcademicProfileByCandidateID(ctx context.Context, candidateProfileID uint64, data map[string]any) error
 	CreateCandidateTypeLog(ctx context.Context, logEntry *models.CandidateTypeLog) error
 	ListCandidateTypeLogs(ctx context.Context, targetAuthID uint64, offset int, limit int) ([]CandidateTypeLogItem, int64, error)
+	GetActiveGraduationFormIDs(ctx context.Context) ([]uint64, error)
+	ExistsFormAssignment(ctx context.Context, formID uint64, authID uint64) (bool, error)
+	CreateFormAssignment(ctx context.Context, assignment *models.FormAssignment) error
 }
 
 type Service interface {
@@ -943,5 +949,26 @@ func NewCandidateTypeLog(authID uint64, fromType string, toType string, changedB
 		GraduationYear: graduationYear,
 		Semester:       semester,
 		Notes:          strings.TrimSpace(notes),
+	}, nil
+}
+
+func NewGraduationFormAssignment(formID uint64, authID uint64, assignedByID uint64, contextID uint64) (*models.FormAssignment, error) {
+	if formID == 0 || authID == 0 || assignedByID == 0 {
+		return nil, errorsx.BadRequest("Datos de asignación de formulario inválidos")
+	}
+
+	var ctxID *uint64
+	if contextID > 0 {
+		idCopy := contextID
+		ctxID = &idCopy
+	}
+	actorCopy := assignedByID
+
+	return &models.FormAssignment{
+		FormID:       formID,
+		AuthID:       authID,
+		AssignedByID: &actorCopy,
+		ContextType:  FormContextGraduation,
+		ContextID:    ctxID,
 	}, nil
 }

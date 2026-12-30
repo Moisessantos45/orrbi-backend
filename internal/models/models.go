@@ -628,6 +628,136 @@ type JobRecommendationLog struct {
 	JobOffer JobOffer `json:"-" gorm:"foreignKey:JobOfferID;constraint:OnDelete:CASCADE"`
 }
 
+type StatusForm struct {
+	ID   uint64 `json:"id" gorm:"primaryKey"`
+	Name string `json:"name" gorm:"size:100;unique;not null"`
+
+	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+}
+
+type FormType struct {
+	ID     uint64 `json:"id" gorm:"primaryKey"`
+	Code   string `json:"code" gorm:"size:50;uniqueIndex;not null"`
+	Name   string `json:"name" gorm:"size:120;unique;not null"`
+	Active bool   `json:"active" gorm:"default:true;not null;index"`
+
+	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+}
+
+type FormQuestionType struct {
+	ID     uint64 `json:"id" gorm:"primaryKey"`
+	Code   string `json:"code" gorm:"size:50;uniqueIndex;not null"`
+	Name   string `json:"name" gorm:"size:120;unique;not null"`
+	Active bool   `json:"active" gorm:"default:true;not null;index"`
+
+	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+}
+
+type Form struct {
+	ID            uint64         `json:"id" gorm:"primaryKey"`
+	FormTypeID    uint64         `json:"form_type_id" gorm:"not null;index"`
+	StatusFormID  uint64         `json:"status_form_id" gorm:"not null;index"`
+	AuthorID      uint64         `json:"author_id" gorm:"not null;index"`
+	UpdatedByID   uint64         `json:"updated_by_id" gorm:"not null;index"`
+	Title         string         `json:"title" gorm:"size:200;not null"`
+	Description   string         `json:"description" gorm:"type:text"`
+	ForStudents   bool           `json:"for_students" gorm:"default:false;index"`
+	ForGraduates  bool           `json:"for_graduates" gorm:"default:false;index"`
+	ForExternals  bool           `json:"for_externals" gorm:"default:false;index"`
+	ForCompanies  bool           `json:"for_companies" gorm:"default:false;index"`
+	AllowMultiple bool           `json:"allow_multiple" gorm:"default:false"`
+	StartsAt      *time.Time     `json:"starts_at,omitempty" gorm:"index"`
+	EndsAt        *time.Time     `json:"ends_at,omitempty" gorm:"index"`
+	CreatedAt     time.Time      `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt     time.Time      `json:"updated_at" gorm:"autoUpdateTime"`
+	DeletedAt     gorm.DeletedAt `json:"-" gorm:"index"`
+
+	FormType   FormType       `json:"-" gorm:"foreignKey:FormTypeID"`
+	StatusForm StatusForm     `json:"-" gorm:"foreignKey:StatusFormID"`
+	Author     Auth           `json:"-" gorm:"foreignKey:AuthorID"`
+	UpdatedBy  Auth           `json:"-" gorm:"foreignKey:UpdatedByID"`
+	Questions  []FormQuestion `json:"-" gorm:"foreignKey:FormID"`
+}
+
+type FormQuestion struct {
+	ID             uint64    `json:"id" gorm:"primaryKey"`
+	FormID         uint64    `json:"form_id" gorm:"not null;index"`
+	QuestionTypeID uint64    `json:"question_type_id" gorm:"not null;index"`
+	Prompt         string    `json:"prompt" gorm:"type:text;not null"`
+	HelpText       string    `json:"help_text,omitempty" gorm:"type:text"`
+	IsRequired     bool      `json:"is_required" gorm:"default:true"`
+	Order          int       `json:"order" gorm:"default:0"`
+	Active         bool      `json:"active" gorm:"default:true;not null;index"`
+	CreatedAt      time.Time `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt      time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+
+	Form         Form                 `json:"-" gorm:"foreignKey:FormID;constraint:OnDelete:CASCADE"`
+	QuestionType FormQuestionType     `json:"-" gorm:"foreignKey:QuestionTypeID"`
+	Options      []FormQuestionOption `json:"-" gorm:"foreignKey:QuestionID"`
+}
+
+type FormQuestionOption struct {
+	ID         uint64    `json:"id" gorm:"primaryKey"`
+	QuestionID uint64    `json:"question_id" gorm:"not null;index"`
+	OptionText string    `json:"option_text" gorm:"type:text;not null"`
+	Order      int       `json:"order" gorm:"default:0"`
+	Active     bool      `json:"active" gorm:"default:true;not null;index"`
+	CreatedAt  time.Time `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt  time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+
+	Question FormQuestion `json:"-" gorm:"foreignKey:QuestionID;constraint:OnDelete:CASCADE"`
+}
+
+type FormSubmission struct {
+	ID          uint64    `json:"id" gorm:"primaryKey"`
+	FormID      uint64    `json:"form_id" gorm:"not null;index"`
+	AuthID      uint64    `json:"auth_id" gorm:"not null;index"`
+	ContextType string    `json:"context_type,omitempty" gorm:"size:50;index"`
+	ContextID   *uint64   `json:"context_id,omitempty" gorm:"index"`
+	SubmittedAt time.Time `json:"submitted_at" gorm:"autoCreateTime;index"`
+
+	Form    Form         `json:"-" gorm:"foreignKey:FormID"`
+	Auth    Auth         `json:"-" gorm:"foreignKey:AuthID"`
+	Answers []FormAnswer `json:"-" gorm:"foreignKey:SubmissionID"`
+}
+
+type FormAssignment struct {
+	ID           uint64     `json:"id" gorm:"primaryKey"`
+	FormID       uint64     `json:"form_id" gorm:"not null;index"`
+	AuthID       uint64     `json:"auth_id" gorm:"not null;index"`
+	AssignedByID *uint64    `json:"assigned_by_id,omitempty" gorm:"index"`
+	ContextType  string     `json:"context_type,omitempty" gorm:"size:50;index"`
+	ContextID    *uint64    `json:"context_id,omitempty" gorm:"index"`
+	SubmissionID *uint64    `json:"submission_id,omitempty" gorm:"index"`
+	CompletedAt  *time.Time `json:"completed_at,omitempty" gorm:"index"`
+	CreatedAt    time.Time  `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt    time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
+
+	Form       Form            `json:"-" gorm:"foreignKey:FormID"`
+	Auth       Auth            `json:"-" gorm:"foreignKey:AuthID"`
+	AssignedBy *Auth           `json:"-" gorm:"foreignKey:AssignedByID"`
+	Submission *FormSubmission `json:"-" gorm:"foreignKey:SubmissionID"`
+}
+
+type FormAnswer struct {
+	ID           uint64     `json:"id" gorm:"primaryKey"`
+	SubmissionID uint64     `json:"submission_id" gorm:"not null;index"`
+	QuestionID   uint64     `json:"question_id" gorm:"not null;index"`
+	OptionID     *uint64    `json:"option_id,omitempty" gorm:"index"`
+	TextValue    *string    `json:"text_value,omitempty" gorm:"type:text"`
+	NumberValue  *float64   `json:"number_value,omitempty"`
+	BoolValue    *bool      `json:"bool_value,omitempty"`
+	DateValue    *time.Time `json:"date_value,omitempty" gorm:"type:date"`
+	CreatedAt    time.Time  `json:"created_at" gorm:"autoCreateTime"`
+
+	Submission FormSubmission      `json:"-" gorm:"foreignKey:SubmissionID;constraint:OnDelete:CASCADE"`
+	Question   FormQuestion        `json:"-" gorm:"foreignKey:QuestionID"`
+	Option     *FormQuestionOption `json:"-" gorm:"foreignKey:OptionID"`
+}
+
 var Models = []any{
 	&Role{},
 	&StatusUser{},
@@ -668,4 +798,13 @@ var Models = []any{
 	&Postulation{},
 	&PostulationStatusLog{},
 	&PostulationReview{},
+	&StatusForm{},
+	&FormType{},
+	&FormQuestionType{},
+	&Form{},
+	&FormQuestion{},
+	&FormQuestionOption{},
+	&FormSubmission{},
+	&FormAssignment{},
+	&FormAnswer{},
 }

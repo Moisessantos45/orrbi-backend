@@ -947,7 +947,34 @@ func (uc *UseCase) ChangeCandidateType(ctx context.Context, actorAuthID uint64, 
 			}
 		}
 
-		return txRepo.CreateCandidateTypeLog(ctx, logEntry)
+		if err := txRepo.CreateCandidateTypeLog(ctx, logEntry); err != nil {
+			return err
+		}
+
+		if targetType == RoleGraduate {
+			gradFormIDs, err := txRepo.GetActiveGraduationFormIDs(ctx)
+			if err != nil {
+				return err
+			}
+			for _, formID := range gradFormIDs {
+				exists, err := txRepo.ExistsFormAssignment(ctx, formID, target.AuthID)
+				if err != nil {
+					return err
+				}
+				if exists {
+					continue
+				}
+				assignment, err := NewGraduationFormAssignment(formID, target.AuthID, actorAuthID, logEntry.ID)
+				if err != nil {
+					return err
+				}
+				if err := txRepo.CreateFormAssignment(ctx, assignment); err != nil {
+					return err
+				}
+			}
+		}
+
+		return nil
 	})
 	if err != nil {
 		return nil, err

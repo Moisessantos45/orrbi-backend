@@ -10,6 +10,7 @@ import (
 	"orrbi/internal/features/catalog"
 	"orrbi/internal/features/company"
 	cvbuilder "orrbi/internal/features/cv_builder"
+	"orrbi/internal/features/form"
 	joboffer "orrbi/internal/features/job_offer"
 	"orrbi/internal/features/match"
 	"orrbi/internal/features/postulation"
@@ -31,6 +32,7 @@ var (
 	catalogUc     catalog.Service
 	companyUc     company.Service
 	cvBuilderUc   cvbuilder.Service
+	formUc        form.Service
 	jobOfferUc    joboffer.Service
 	matchUc       match.Service
 	postulationUc postulation.Service
@@ -64,6 +66,9 @@ func Init() {
 
 	cvRp := cvbuilder.NewPostgresRepository(db.DB)
 	cvBuilderUc = cvbuilder.NewUseCase(cvRp, rd)
+
+	fRp := form.NewPostgresRepository(db.DB)
+	formUc = form.NewUseCase(fRp)
 
 	joRp := joboffer.NewPostgresRepository(db.DB)
 	jobOfferUc = joboffer.NewUseCase(joRp, embeddings.DefaultQueue)

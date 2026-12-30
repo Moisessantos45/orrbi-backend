@@ -216,6 +216,7 @@ func main() {
 		routes.CandidateRoutes(api)
 		routes.CompanyRoutes(api)
 		routes.CVRoutes(api)
+		routes.FormRoutes(api)
 		routes.JobOfferRoutes(api)
 		routes.MatchRoutes(api)
 		routes.PostulationRoutes(api)

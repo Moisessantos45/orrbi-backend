@@ -860,3 +860,40 @@ func (r *PostgresRepository) ListCandidateTypeLogs(ctx context.Context, targetAu
 
 	return items, totalCount, nil
 }
+
+func (r *PostgresRepository) GetActiveGraduationFormIDs(ctx context.Context) ([]uint64, error) {
+	ids := make([]uint64, 0)
+	now := time.Now()
+	err := r.db.WithContext(ctx).
+		Table("forms").
+		Select("forms.id").
+		Joins("JOIN status_forms sf ON sf.id = forms.status_form_id").
+		Joins("JOIN form_types ft ON ft.id = forms.form_type_id").
+		Where("forms.deleted_at IS NULL").
+		Where("sf.name = ?", StatusFormActive).
+		Where("ft.code = ? AND ft.active = ?", FormTypeGraduation, true).
+		Where("(forms.starts_at IS NULL OR forms.starts_at <= ?)", now).
+		Where("(forms.ends_at IS NULL OR forms.ends_at >= ?)", now).
+		Order("forms.id ASC").
+		Pluck("forms.id", &ids).Error
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	return ids, nil
+}
+
+func (r *PostgresRepository) ExistsFormAssignment(ctx context.Context, formID uint64, authID uint64) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Model(&models.FormAssignment{}).
+		Where("form_id = ? AND auth_id = ?", formID, authID).
+		Count(&count).Error
+	if err != nil {
+		return false, helper.TranslateDBError(err)
+	}
+	return count > 0, nil
+}
+
+func (r *PostgresRepository) CreateFormAssignment(ctx context.Context, assignment *models.FormAssignment) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(assignment).Error)
+}
