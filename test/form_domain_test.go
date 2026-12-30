@@ -6,19 +6,18 @@ import (
 )
 
 func TestFormPermissions(t *testing.T) {
-	if !form.CanCreateForm("coordinator") {
-		t.Errorf("coordinator debe poder crear formularios")
-	}
-	if form.CanCreateForm("admin") || form.CanCreateForm("manager") || form.CanCreateForm("student") {
-		t.Errorf("solo coordinator debe poder crear formularios")
-	}
-
 	for _, role := range []string{"admin", "manager", "coordinator"} {
+		if !form.CanCreateForm(role) {
+			t.Errorf("%q debe poder crear formularios", role)
+		}
 		if !form.CanManageForm(role) {
 			t.Errorf("%q debe poder gestionar y consultar formularios", role)
 		}
 	}
 	for _, role := range []string{"student", "graduate", "external", "company"} {
+		if form.CanCreateForm(role) {
+			t.Errorf("%q no debe poder crear formularios", role)
+		}
 		if form.CanManageForm(role) {
 			t.Errorf("%q no debe poder gestionar formularios", role)
 		}

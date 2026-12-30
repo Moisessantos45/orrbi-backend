@@ -47,7 +47,7 @@ func (uc *UseCase) CreateForm(ctx context.Context, actorAuthID uint64, input Cre
 		return nil, err
 	}
 	if !CanCreateForm(actorRole) {
-		return nil, errorsx.Forbidden("Solo los coordinadores pueden crear formularios")
+		return nil, errorsx.Forbidden("Solo el personal universitario autorizado puede crear formularios")
 	}
 
 	validType, err := uc.repo.FormTypeExistsActive(ctx, input.FormTypeID)

@@ -25,19 +25,12 @@ func FormRoutes(rg *gin.RouterGroup) {
 		userGroup.POST("/:id/submit", h.SubmitForm)
 	}
 
-	coordinatorGroup := rg.Group("/staff/forms")
-	coordinatorGroup.Use(authMiddleware())
-	coordinatorGroup.Use(requireRolesMiddleware(form.RoleCoordinator))
-	coordinatorGroup.Use(idempotencyMiddleware())
-	{
-		coordinatorGroup.POST("", h.CreateForm)
-	}
-
 	staffGroup := rg.Group("/staff/forms")
 	staffGroup.Use(authMiddleware())
 	staffGroup.Use(requireRolesMiddleware(form.RoleAdmin, form.RoleManager, form.RoleCoordinator))
 	staffGroup.Use(idempotencyMiddleware())
 	{
+		staffGroup.POST("", h.CreateForm)
 		staffGroup.GET("", h.ListStaffForms)
 		staffGroup.GET("/:id", h.GetStaffFormByID)
 		staffGroup.PATCH("/:id", h.UpdateForm)

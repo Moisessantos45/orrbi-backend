@@ -379,7 +379,7 @@ type Service interface {
 }
 
 func CanCreateForm(role string) bool {
-	return strings.ToLower(strings.TrimSpace(role)) == RoleCoordinator
+	return CanManageForm(role)
 }
 
 func CanManageForm(role string) bool {
