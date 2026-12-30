@@ -414,3 +414,122 @@ func (h *Handler) ListCompanyApprovalLogs(c *gin.Context) {
 		"success":  true,
 	})
 }
+
+func (h *Handler) ListCandidates(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	q, err := utils.ParseStateQuery(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	candidateType := c.Query("candidate_type")
+
+	result, err := h.s.ListCandidates(c.Request.Context(), actorAuthID, candidateType, q.StatusID, q.Query, q.Page, q.PageSize)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":  "Candidatos obtenidos exitosamente",
+		"data":     result.Data,
+		"paginate": result.Paginate,
+		"success":  true,
+	})
+}
+
+func (h *Handler) GetCandidateByAuthID(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	targetID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || targetID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de candidato inválido"))
+		return
+	}
+
+	detail, err := h.s.GetCandidateByAuthID(c.Request.Context(), actorAuthID, targetID)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Candidato obtenido exitosamente",
+		"data":    detail,
+		"success": true,
+	})
+}
+
+func (h *Handler) ChangeCandidateType(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	targetID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || targetID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de candidato inválido"))
+		return
+	}
+
+	var req ChangeCandidateTypeInput
+	if !helper.BindJSON(c, &req) {
+		return
+	}
+
+	updated, err := h.s.ChangeCandidateType(c.Request.Context(), actorAuthID, targetID, req)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Tipo de candidato actualizado exitosamente",
+		"data":    updated,
+		"success": true,
+	})
+}
+
+func (h *Handler) ListCandidateTypeLogs(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	targetID, err := utils.ValidateParamsId(c, "id")
+	if err != nil || targetID == 0 {
+		helper.RespondError(c, errorsx.BadRequest("ID de candidato inválido"))
+		return
+	}
+
+	p, err := utils.ParsePagination(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	result, err := h.s.ListCandidateTypeLogs(c.Request.Context(), actorAuthID, targetID, p.Page, p.PageSize)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":  "Historial de cambios de tipo obtenido exitosamente",
+		"data":     result.Data,
+		"paginate": result.Paginate,
+		"success":  true,
+	})
+}

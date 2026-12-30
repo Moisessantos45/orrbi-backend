@@ -25,6 +25,11 @@ func StaffRoutes(rg *gin.RouterGroup) {
 		staffGroup.PATCH("/companies/:id/review", h.ReviewCompany)
 		staffGroup.GET("/companies/:id/approval-logs", h.ListCompanyApprovalLogs)
 
+		staffGroup.GET("/candidates", h.ListCandidates)
+		staffGroup.GET("/candidates/:id", h.GetCandidateByAuthID)
+		staffGroup.PATCH("/candidates/:id/type", h.ChangeCandidateType)
+		staffGroup.GET("/candidates/:id/type-logs", h.ListCandidateTypeLogs)
+
 		staffGroup.PATCH("/users/:id/status", h.UpdateUserStatus)
 		staffGroup.PATCH("/users/:id/password", h.UpdateUserPassword)
 		staffGroup.PATCH("/users/:id/email", h.UpdateUserEmail)

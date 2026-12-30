@@ -14,6 +14,9 @@ const (
 	RoleManager     = "manager"
 	RoleCoordinator = "coordinator"
 	RoleCompany     = "company"
+	RoleStudent     = "student"
+	RoleGraduate    = "graduate"
+	RoleExternal    = "external"
 
 	StatusUserEnabled        = "habilitado"
 	StatusCompanyPending     = "pendiente"
@@ -24,13 +27,21 @@ const (
 	StatusCompanySuspended   = "suspendida"
 	MemberRoleOwner          = "owner"
 
-	minPasswordLen = 6
-	maxPasswordLen = 72
+	minPasswordLen    = 6
+	maxPasswordLen    = 72
+	minGraduationYear = 1950
+	maxGraduationYear = 2100
+	minSemester       = 1
+	maxSemester       = 20
 
 	confirmEmailTokenTTL = 24 * time.Hour
 
 	cacheKeyStaffProfilePrefix = "staff_profile_"
 )
+
+type EmbeddingEnqueuer interface {
+	EnqueueCandidateEmbedding(ctx context.Context, authID uint64) error
+}
 
 type RegisterStaffInput struct {
 	Email      string  `json:"email" binding:"required,email,max=150"`
@@ -236,6 +247,131 @@ type PaginatedApprovalLogs struct {
 	Paginate models.Pagination        `json:"paginate"`
 }
 
+type CandidateAcademicInput struct {
+	CampusID       uint64  `json:"campus_id" binding:"required"`
+	FacultyID      uint64  `json:"faculty_id" binding:"required"`
+	CareerID       uint64  `json:"career_id" binding:"required"`
+	KeyUnique      string  `json:"key_unique" binding:"required,max=20"`
+	Semester       *uint8  `json:"semester,omitempty"`
+	GraduationYear *uint16 `json:"graduation_year,omitempty"`
+}
+
+type ChangeCandidateTypeInput struct {
+	TargetType     string                  `json:"target_type" binding:"required"`
+	GraduationYear *uint16                 `json:"graduation_year,omitempty"`
+	Semester       *uint8                  `json:"semester,omitempty"`
+	Notes          string                  `json:"notes" binding:"omitempty,max=1000"`
+	Academic       *CandidateAcademicInput `json:"academic,omitempty"`
+}
+
+type CandidateAcademicDetail struct {
+	ID             uint64  `json:"id"`
+	CampusID       uint64  `json:"campus_id"`
+	CampusName     string  `json:"campus_name"`
+	FacultyID      uint64  `json:"faculty_id"`
+	FacultyName    string  `json:"faculty_name"`
+	CareerID       uint64  `json:"career_id"`
+	CareerName     string  `json:"career_name"`
+	KeyUnique      string  `json:"key_unique"`
+	Semester       *uint8  `json:"semester,omitempty"`
+	GraduationYear *uint16 `json:"graduation_year,omitempty"`
+}
+
+type CandidateListItem struct {
+	AuthID             uint64    `json:"auth_id"`
+	CandidateProfileID uint64    `json:"candidate_profile_id"`
+	Email              string    `json:"email"`
+	FullProfile        bool      `json:"full_profile"`
+	CandidateType      string    `json:"candidate_type"`
+	FirstName          string    `json:"first_name,omitempty"`
+	LastName           string    `json:"last_name,omitempty"`
+	KeyUnique          string    `json:"key_unique,omitempty"`
+	CareerName         string    `json:"career_name,omitempty"`
+	Semester           *uint8    `json:"semester,omitempty"`
+	GraduationYear     *uint16   `json:"graduation_year,omitempty"`
+	StatusID           uint64    `json:"status_id"`
+	StatusName         string    `json:"status_name"`
+	AvatarSlug         string    `json:"-"`
+	AvatarURL          string    `json:"avatar_url,omitempty" gorm:"-"`
+	CreatedAt          time.Time `json:"created_at"`
+}
+
+type PaginatedCandidates struct {
+	Data     []CandidateListItem `json:"data"`
+	Paginate models.Pagination   `json:"paginate"`
+}
+
+type CandidateDetailResponse struct {
+	AuthID              uint64                   `json:"auth_id"`
+	CandidateProfileID  uint64                   `json:"candidate_profile_id"`
+	Email               string                   `json:"email"`
+	FullProfile         bool                     `json:"full_profile"`
+	EmailConfirmed      bool                     `json:"email_confirmed"`
+	CandidateType       string                   `json:"candidate_type"`
+	FirstName           string                   `json:"first_name,omitempty"`
+	LastName            string                   `json:"last_name,omitempty"`
+	Curp                *string                  `json:"curp,omitempty"`
+	ImmigrationNumber   *string                  `json:"immigration_number,omitempty"`
+	Phone               string                   `json:"phone,omitempty"`
+	CellPhone           string                   `json:"cell_phone,omitempty"`
+	Sex                 string                   `json:"sex,omitempty"`
+	BirthDate           *time.Time               `json:"birth_date,omitempty"`
+	Description         string                   `json:"description,omitempty"`
+	LinkedinURL         string                   `json:"linkedin_url,omitempty"`
+	CountryID           *uint64                  `json:"country_id,omitempty"`
+	CountryName         string                   `json:"country_name,omitempty"`
+	StateID             *uint64                  `json:"state_id,omitempty"`
+	StateName           string                   `json:"state_name,omitempty"`
+	CityID              *uint64                  `json:"city_id,omitempty"`
+	CityName            string                   `json:"city_name,omitempty"`
+	AvatarSlug          string                   `json:"-"`
+	AvatarURL           string                   `json:"avatar_url,omitempty" gorm:"-"`
+	CurriculumVitaeSlug string                   `json:"-" gorm:"column:cv_slug"`
+	CurriculumVitaeURL  string                   `json:"curriculum_vitae_url,omitempty" gorm:"-"`
+	StatusRaw           []byte                   `json:"-"`
+	Status              *NamedItem               `json:"status,omitempty" gorm:"-"`
+	AcademicRaw         []byte                   `json:"-"`
+	AcademicProfile     *CandidateAcademicDetail `json:"academic_profile,omitempty" gorm:"-"`
+	CreatedAt           time.Time                `json:"created_at"`
+	UpdatedAt           time.Time                `json:"updated_at"`
+}
+
+type CompanyNotificationContact struct {
+	Email          string `gorm:"column:email"`
+	CommercialName string `gorm:"column:commercial_name"`
+}
+
+type CandidateTypeTargetInfo struct {
+	AuthID             uint64 `gorm:"column:auth_id"`
+	Email              string `gorm:"column:email"`
+	RoleName           string `gorm:"column:role_name"`
+	FullProfile        bool   `gorm:"column:full_profile"`
+	CandidateProfileID uint64 `gorm:"column:candidate_profile_id"`
+	CandidateType      string `gorm:"column:candidate_type"`
+	FirstName          string `gorm:"column:first_name"`
+	LastName           string `gorm:"column:last_name"`
+	HasAcademicProfile bool   `gorm:"column:has_academic_profile"`
+}
+
+type CandidateTypeLogItem struct {
+	ID             uint64    `json:"id"`
+	AuthID         uint64    `json:"auth_id"`
+	FromType       string    `json:"from_type"`
+	ToType         string    `json:"to_type"`
+	ChangedByID    uint64    `json:"changed_by_id"`
+	ChangedByEmail string    `json:"changed_by_email"`
+	ChangedByName  string    `json:"changed_by_name,omitempty"`
+	GraduationYear *uint16   `json:"graduation_year,omitempty"`
+	Semester       *uint8    `json:"semester,omitempty"`
+	Notes          string    `json:"notes,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type PaginatedCandidateTypeLogs struct {
+	Data     []CandidateTypeLogItem `json:"data"`
+	Paginate models.Pagination      `json:"paginate"`
+}
+
 type Repository interface {
 	WithTransaction(fn func(repo Repository) error) error
 	GetAuthRoleByID(ctx context.Context, authID uint64) (string, error)
@@ -264,6 +400,15 @@ type Repository interface {
 	GetCompanyMemberAuthIDs(ctx context.Context, companyID uint64) ([]uint64, error)
 	GetCompanyNotificationContact(ctx context.Context, companyID uint64) (string, string, error)
 	ListCompanyApprovalLogs(ctx context.Context, companyID uint64, offset int, limit int) ([]CompanyApprovalLogItem, int64, error)
+	ListCandidates(ctx context.Context, candidateType string, statusID uint64, search string, offset int, limit int) ([]CandidateListItem, int64, error)
+	GetCandidateByAuthID(ctx context.Context, targetAuthID uint64) (*CandidateDetailResponse, error)
+	GetCandidateTypeTargetInfo(ctx context.Context, targetAuthID uint64) (*CandidateTypeTargetInfo, error)
+	UpdateUserRole(ctx context.Context, targetAuthID uint64, roleID uint64) error
+	UpdateCandidateType(ctx context.Context, candidateProfileID uint64, candidateType string) error
+	CreateAcademicProfile(ctx context.Context, academic *models.AcademicProfile) error
+	UpdateAcademicProfileByCandidateID(ctx context.Context, candidateProfileID uint64, data map[string]any) error
+	CreateCandidateTypeLog(ctx context.Context, logEntry *models.CandidateTypeLog) error
+	ListCandidateTypeLogs(ctx context.Context, targetAuthID uint64, offset int, limit int) ([]CandidateTypeLogItem, int64, error)
 }
 
 type Service interface {
@@ -281,6 +426,10 @@ type Service interface {
 	GetCompanyByID(ctx context.Context, actorAuthID uint64, companyID uint64) (*CompanyDetailResponse, error)
 	ReviewCompany(ctx context.Context, actorAuthID uint64, companyID uint64, input ReviewCompanyInput) error
 	ListCompanyApprovalLogs(ctx context.Context, actorAuthID uint64, companyID uint64, page int, pageSize int) (*PaginatedApprovalLogs, error)
+	ListCandidates(ctx context.Context, actorAuthID uint64, candidateType string, statusID uint64, search string, page int, pageSize int) (*PaginatedCandidates, error)
+	GetCandidateByAuthID(ctx context.Context, actorAuthID uint64, targetAuthID uint64) (*CandidateDetailResponse, error)
+	ChangeCandidateType(ctx context.Context, actorAuthID uint64, targetAuthID uint64, input ChangeCandidateTypeInput) (*CandidateDetailResponse, error)
+	ListCandidateTypeLogs(ctx context.Context, actorAuthID uint64, targetAuthID uint64, page int, pageSize int) (*PaginatedCandidateTypeLogs, error)
 }
 
 func IsStaffManagerRole(role string) bool {
@@ -652,4 +801,147 @@ func BuildStaffUpdateData(input UpdateStaffProfileInput) map[string]any {
 	}
 
 	return data
+}
+
+func IsCandidateRole(role string) bool {
+	switch strings.ToLower(strings.TrimSpace(role)) {
+	case RoleStudent, RoleGraduate, RoleExternal:
+		return true
+	default:
+		return false
+	}
+}
+
+func RequiresAcademicProfile(candidateType string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(candidateType))
+	return normalized == RoleStudent || normalized == RoleGraduate
+}
+
+func CandidateTypeLabel(candidateType string) string {
+	switch strings.ToLower(strings.TrimSpace(candidateType)) {
+	case RoleStudent:
+		return "Estudiante"
+	case RoleGraduate:
+		return "Egresado"
+	case RoleExternal:
+		return "Externo"
+	default:
+		return candidateType
+	}
+}
+
+func CanModifyCandidateType(actorRole string, targetRole string, targetEmail string) error {
+	normalizedActor := strings.ToLower(strings.TrimSpace(actorRole))
+	normalizedTarget := strings.ToLower(strings.TrimSpace(targetRole))
+
+	if !IsAnyStaffRole(normalizedActor) {
+		return errorsx.Forbidden("No tienes permisos para administrar el tipo de candidato")
+	}
+	if !IsCandidateRole(normalizedTarget) {
+		return errorsx.BadRequest("La cuenta objetivo no corresponde a un candidato")
+	}
+	if !CanManageUserAccount(normalizedActor, normalizedTarget) {
+		return errorsx.Forbidden("No tienes nivel de acceso suficiente para modificar esta cuenta")
+	}
+	if utils.IsDemoEmail(targetEmail) && normalizedActor != RoleAdmin {
+		return errorsx.Forbidden("Las cuentas de demostración solo pueden ser modificadas por un administrador")
+	}
+
+	return nil
+}
+
+func ValidateCandidateTypeTransition(currentType string, hasAcademicProfile bool, input ChangeCandidateTypeInput) (string, *uint16, *uint8, error) {
+	normalizedCurrent := strings.ToLower(strings.TrimSpace(currentType))
+	targetType := strings.ToLower(strings.TrimSpace(input.TargetType))
+
+	if !IsCandidateRole(targetType) {
+		return "", nil, nil, errorsx.BadRequest("Tipo de candidato inválido; permitidos: student, graduate, external")
+	}
+	if normalizedCurrent == targetType {
+		return "", nil, nil, errorsx.BadRequest("El candidato ya tiene el tipo indicado")
+	}
+
+	effectiveGraduationYear := input.GraduationYear
+	if effectiveGraduationYear == nil && input.Academic != nil {
+		effectiveGraduationYear = input.Academic.GraduationYear
+	}
+
+	effectiveSemester := input.Semester
+	if effectiveSemester == nil && input.Academic != nil {
+		effectiveSemester = input.Academic.Semester
+	}
+
+	if targetType == RoleGraduate {
+		if effectiveGraduationYear == nil {
+			return "", nil, nil, errorsx.BadRequest("El año de egreso (graduation_year) es obligatorio al cambiar a egresado")
+		}
+		if *effectiveGraduationYear < minGraduationYear || *effectiveGraduationYear > maxGraduationYear {
+			return "", nil, nil, errorsx.BadRequest("El año de egreso está fuera de rango permitido")
+		}
+		if !hasAcademicProfile && input.Academic == nil {
+			return "", nil, nil, errorsx.BadRequest("Se requieren datos académicos para cambiar a egresado cuando el candidato no tiene perfil académico")
+		}
+		return targetType, effectiveGraduationYear, nil, nil
+	}
+
+	if targetType == RoleStudent {
+		if effectiveSemester != nil && (*effectiveSemester < minSemester || *effectiveSemester > maxSemester) {
+			return "", nil, nil, errorsx.BadRequest("El semestre debe estar entre 1 y 20")
+		}
+		if !hasAcademicProfile && input.Academic == nil {
+			return "", nil, nil, errorsx.BadRequest("Se requieren datos académicos para cambiar a estudiante cuando el candidato no tiene perfil académico")
+		}
+		return targetType, nil, effectiveSemester, nil
+	}
+
+	return targetType, nil, nil, nil
+}
+
+func NewCandidateAcademicProfile(candidateProfileID uint64, input *CandidateAcademicInput, graduationYear *uint16, semester *uint8) (*models.AcademicProfile, error) {
+	if candidateProfileID == 0 {
+		return nil, errorsx.BadRequest("ID de perfil de candidato inválido")
+	}
+	if input == nil {
+		return nil, errorsx.BadRequest("Los datos académicos son obligatorios")
+	}
+	if input.CampusID == 0 || input.FacultyID == 0 || input.CareerID == 0 {
+		return nil, errorsx.BadRequest("Campus, facultad y carrera son obligatorios")
+	}
+
+	keyUnique := strings.TrimSpace(input.KeyUnique)
+	if keyUnique == "" || len(keyUnique) > 20 {
+		return nil, errorsx.BadRequest("La clave única académica es obligatoria y debe tener máximo 20 caracteres")
+	}
+
+	return &models.AcademicProfile{
+		CandidateProfileID: candidateProfileID,
+		CampusID:           input.CampusID,
+		FacultyID:          input.FacultyID,
+		CareerID:           input.CareerID,
+		KeyUnique:          keyUnique,
+		Semester:           semester,
+		GraduationYear:     graduationYear,
+	}, nil
+}
+
+func NewCandidateTypeLog(authID uint64, fromType string, toType string, changedByID uint64, graduationYear *uint16, semester *uint8, notes string) (*models.CandidateTypeLog, error) {
+	if authID == 0 || changedByID == 0 {
+		return nil, errorsx.BadRequest("Datos de bitácora de cambio de tipo inválidos")
+	}
+
+	normalizedFrom := strings.ToLower(strings.TrimSpace(fromType))
+	normalizedTo := strings.ToLower(strings.TrimSpace(toType))
+	if !IsCandidateRole(normalizedFrom) || !IsCandidateRole(normalizedTo) {
+		return nil, errorsx.BadRequest("Tipos de candidato inválidos para la bitácora")
+	}
+
+	return &models.CandidateTypeLog{
+		AuthID:         authID,
+		FromType:       normalizedFrom,
+		ToType:         normalizedTo,
+		ChangedByID:    changedByID,
+		GraduationYear: graduationYear,
+		Semester:       semester,
+		Notes:          strings.TrimSpace(notes),
+	}, nil
 }

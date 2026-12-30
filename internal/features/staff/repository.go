@@ -518,23 +518,20 @@ func (r *PostgresRepository) GetCompanyMemberAuthIDs(ctx context.Context, compan
 }
 
 func (r *PostgresRepository) GetCompanyNotificationContact(ctx context.Context, companyID uint64) (string, string, error) {
-	var row struct {
-		Email          string `gorm:"column:email"`
-		CommercialName string `gorm:"column:commercial_name"`
-	}
+	var contact CompanyNotificationContact
 	err := r.db.WithContext(ctx).
 		Table("companies").
 		Select("COALESCE(NULLIF(companies.email, ''), auths.email) AS email, companies.commercial_name").
 		Joins("JOIN auths ON auths.id = companies.created_by_id").
 		Where("companies.id = ? AND companies.deleted_at IS NULL", companyID).
-		Take(&row).Error
+		Take(&contact).Error
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
 			return "", "", nil
 		}
 		return "", "", helper.TranslateDBError(err)
 	}
-	return row.Email, row.CommercialName, nil
+	return contact.Email, contact.CommercialName, nil
 }
 
 func (r *PostgresRepository) ListCompanyApprovalLogs(ctx context.Context, companyID uint64, offset int, limit int) ([]CompanyApprovalLogItem, int64, error) {
@@ -569,6 +566,292 @@ func (r *PostgresRepository) ListCompanyApprovalLogs(ctx context.Context, compan
 		Joins("JOIN auths AS reviewer ON reviewer.id = company_approval_logs.reviewed_by_id").
 		Joins("LEFT JOIN staff_profiles AS sp ON sp.auth_id = company_approval_logs.reviewed_by_id").
 		Order("company_approval_logs.created_at DESC, company_approval_logs.id DESC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+
+	return items, totalCount, nil
+}
+
+func (r *PostgresRepository) ListCandidates(ctx context.Context, candidateType string, statusID uint64, search string, offset int, limit int) ([]CandidateListItem, int64, error) {
+	baseQuery := r.db.WithContext(ctx).
+		Table("auths").
+		Joins("JOIN roles ON roles.id = auths.role_id").
+		Joins("JOIN status_users ON status_users.id = auths.status_user_id").
+		Joins("LEFT JOIN candidate_profiles cp ON cp.auth_id = auths.id AND cp.deleted_at IS NULL").
+		Joins("LEFT JOIN academic_profiles ap ON ap.candidate_profile_id = cp.id AND ap.deleted_at IS NULL").
+		Joins("LEFT JOIN careers ON careers.id = ap.career_id").
+		Joins("LEFT JOIN files avatar_files ON avatar_files.id = cp.avatar_id").
+		Where("auths.deleted_at IS NULL").
+		Where("roles.name IN ?", []string{RoleStudent, RoleGraduate, RoleExternal})
+
+	normalizedType := strings.ToLower(strings.TrimSpace(candidateType))
+	if normalizedType != "" {
+		baseQuery = baseQuery.Where("COALESCE(cp.candidate_type, roles.name) = ?", normalizedType)
+	}
+	if statusID > 0 {
+		baseQuery = baseQuery.Where("auths.status_user_id = ?", statusID)
+	}
+
+	trimmed := strings.TrimSpace(search)
+	if trimmed != "" {
+		like := "%" + trimmed + "%"
+		baseQuery = baseQuery.Where(
+			"auths.email ILIKE ? OR COALESCE(cp.first_name, '') ILIKE ? OR COALESCE(cp.last_name, '') ILIKE ? OR TRIM(CONCAT(COALESCE(cp.first_name, ''), ' ', COALESCE(cp.last_name, ''))) ILIKE ? OR COALESCE(ap.key_unique, '') ILIKE ?",
+			like, like, like, like, like,
+		)
+	}
+
+	var totalCount int64
+	countSession := baseQuery.Session(&gorm.Session{})
+	dataSession := baseQuery.Session(&gorm.Session{})
+
+	if err := countSession.Count(&totalCount).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	if totalCount == 0 {
+		return []CandidateListItem{}, 0, nil
+	}
+
+	items := make([]CandidateListItem, 0)
+	if err := dataSession.Select(`
+		auths.id AS auth_id,
+		COALESCE(cp.id, 0) AS candidate_profile_id,
+		auths.email,
+		auths.full_profile,
+		COALESCE(cp.candidate_type, roles.name) AS candidate_type,
+		COALESCE(cp.first_name, '') AS first_name,
+		COALESCE(cp.last_name, '') AS last_name,
+		COALESCE(ap.key_unique, '') AS key_unique,
+		COALESCE(careers.name, '') AS career_name,
+		ap.semester,
+		ap.graduation_year,
+		auths.status_user_id AS status_id,
+		status_users.name AS status_name,
+		COALESCE(avatar_files.slug, '') AS avatar_slug,
+		auths.created_at
+	`).
+		Order("auths.created_at DESC, auths.id DESC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+
+	return items, totalCount, nil
+}
+
+func (r *PostgresRepository) GetCandidateByAuthID(ctx context.Context, targetAuthID uint64) (*CandidateDetailResponse, error) {
+	var detail CandidateDetailResponse
+
+	err := r.db.WithContext(ctx).
+		Table("auths").
+		Select(`
+			auths.id AS auth_id,
+			COALESCE(cp.id, 0) AS candidate_profile_id,
+			auths.email,
+			auths.full_profile,
+			auths.email_confirmed,
+			COALESCE(cp.candidate_type, roles.name) AS candidate_type,
+			COALESCE(cp.first_name, '') AS first_name,
+			COALESCE(cp.last_name, '') AS last_name,
+			cp.curp,
+			cp.immigration_number,
+			COALESCE(cp.phone, '') AS phone,
+			COALESCE(cp.cell_phone, '') AS cell_phone,
+			COALESCE(cp.sex, '') AS sex,
+			cp.birth_date,
+			COALESCE(cp.description, '') AS description,
+			COALESCE(cp.linkedin_url, '') AS linkedin_url,
+			cp.country_id,
+			COALESCE(countries.name, '') AS country_name,
+			cp.state_id,
+			COALESCE(states.name, '') AS state_name,
+			cp.city_id,
+			COALESCE(cities.name, '') AS city_name,
+			COALESCE(avatar_files.slug, '') AS avatar_slug,
+			COALESCE(cv_files.slug, '') AS cv_slug,
+			(
+				SELECT jsonb_build_object('id', su.id, 'name', su.name)
+				FROM status_users su
+				WHERE su.id = auths.status_user_id
+				LIMIT 1
+			) AS status_raw,
+			(
+				SELECT jsonb_build_object(
+					'id', ap.id,
+					'campus_id', ap.campus_id,
+					'campus_name', c.name,
+					'faculty_id', ap.faculty_id,
+					'faculty_name', f.name,
+					'career_id', ap.career_id,
+					'career_name', ca.name,
+					'key_unique', ap.key_unique,
+					'semester', ap.semester,
+					'graduation_year', ap.graduation_year
+				)
+				FROM academic_profiles ap
+				JOIN campus c ON c.id = ap.campus_id
+				JOIN faculties f ON f.id = ap.faculty_id
+				JOIN careers ca ON ca.id = ap.career_id
+				WHERE ap.candidate_profile_id = cp.id AND ap.deleted_at IS NULL
+				LIMIT 1
+			) AS academic_raw,
+			auths.created_at,
+			auths.updated_at
+		`).
+		Joins("JOIN roles ON roles.id = auths.role_id").
+		Joins("LEFT JOIN candidate_profiles cp ON cp.auth_id = auths.id AND cp.deleted_at IS NULL").
+		Joins("LEFT JOIN files avatar_files ON avatar_files.id = cp.avatar_id").
+		Joins("LEFT JOIN files cv_files ON cv_files.id = cp.curriculum_vitae_id").
+		Joins("LEFT JOIN countries ON countries.id = cp.country_id").
+		Joins("LEFT JOIN states ON states.id = cp.state_id").
+		Joins("LEFT JOIN cities ON cities.id = cp.city_id").
+		Where("auths.id = ? AND auths.deleted_at IS NULL", targetAuthID).
+		Where("roles.name IN ?", []string{RoleStudent, RoleGraduate, RoleExternal}).
+		Find(&detail).Error
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	if detail.AuthID == 0 {
+		return nil, nil
+	}
+
+	if len(detail.StatusRaw) > 0 && string(detail.StatusRaw) != "null" {
+		var status NamedItem
+		if err := json.Unmarshal(detail.StatusRaw, &status); err != nil {
+			return nil, err
+		}
+		detail.Status = &status
+	}
+
+	if len(detail.AcademicRaw) > 0 && string(detail.AcademicRaw) != "null" {
+		var academic CandidateAcademicDetail
+		if err := json.Unmarshal(detail.AcademicRaw, &academic); err != nil {
+			return nil, err
+		}
+		detail.AcademicProfile = &academic
+	}
+
+	return &detail, nil
+}
+
+func (r *PostgresRepository) GetCandidateTypeTargetInfo(ctx context.Context, targetAuthID uint64) (*CandidateTypeTargetInfo, error) {
+	var target CandidateTypeTargetInfo
+
+	err := r.db.WithContext(ctx).
+		Table("auths").
+		Select(`
+			auths.id AS auth_id,
+			auths.email,
+			roles.name AS role_name,
+			auths.full_profile,
+			COALESCE(cp.id, 0) AS candidate_profile_id,
+			COALESCE(cp.candidate_type, roles.name) AS candidate_type,
+			COALESCE(cp.first_name, '') AS first_name,
+			COALESCE(cp.last_name, '') AS last_name,
+			(ap.id IS NOT NULL) AS has_academic_profile
+		`).
+		Joins("JOIN roles ON roles.id = auths.role_id").
+		Joins("LEFT JOIN candidate_profiles cp ON cp.auth_id = auths.id AND cp.deleted_at IS NULL").
+		Joins("LEFT JOIN academic_profiles ap ON ap.candidate_profile_id = cp.id AND ap.deleted_at IS NULL").
+		Where("auths.id = ? AND auths.deleted_at IS NULL", targetAuthID).
+		Find(&target).Error
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	if target.AuthID == 0 {
+		return nil, nil
+	}
+
+	return &target, nil
+}
+
+func (r *PostgresRepository) UpdateUserRole(ctx context.Context, targetAuthID uint64, roleID uint64) error {
+	result := r.db.WithContext(ctx).
+		Model(&models.Auth{}).
+		Where("id = ? AND deleted_at IS NULL", targetAuthID).
+		Update("role_id", roleID)
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepository) UpdateCandidateType(ctx context.Context, candidateProfileID uint64, candidateType string) error {
+	result := r.db.WithContext(ctx).
+		Model(&models.CandidateProfile{}).
+		Where("id = ? AND deleted_at IS NULL", candidateProfileID).
+		Update("candidate_type", candidateType)
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepository) CreateAcademicProfile(ctx context.Context, academic *models.AcademicProfile) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(academic).Error)
+}
+
+func (r *PostgresRepository) UpdateAcademicProfileByCandidateID(ctx context.Context, candidateProfileID uint64, data map[string]any) error {
+	result := r.db.WithContext(ctx).
+		Model(&models.AcademicProfile{}).
+		Where("candidate_profile_id = ? AND deleted_at IS NULL", candidateProfileID).
+		Updates(data)
+	if result.Error != nil {
+		return helper.TranslateDBError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepository) CreateCandidateTypeLog(ctx context.Context, logEntry *models.CandidateTypeLog) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(logEntry).Error)
+}
+
+func (r *PostgresRepository) ListCandidateTypeLogs(ctx context.Context, targetAuthID uint64, offset int, limit int) ([]CandidateTypeLogItem, int64, error) {
+	baseQuery := r.db.WithContext(ctx).
+		Table("candidate_type_logs").
+		Where("candidate_type_logs.auth_id = ?", targetAuthID)
+
+	var totalCount int64
+	countSession := baseQuery.Session(&gorm.Session{})
+	dataSession := baseQuery.Session(&gorm.Session{})
+
+	if err := countSession.Count(&totalCount).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	if totalCount == 0 {
+		return []CandidateTypeLogItem{}, 0, nil
+	}
+
+	items := make([]CandidateTypeLogItem, 0)
+	if err := dataSession.Select(`
+		candidate_type_logs.id,
+		candidate_type_logs.auth_id,
+		candidate_type_logs.from_type,
+		candidate_type_logs.to_type,
+		candidate_type_logs.changed_by_id,
+		actor.email AS changed_by_email,
+		TRIM(CONCAT(COALESCE(sp.first_name, ''), ' ', COALESCE(sp.last_name, ''))) AS changed_by_name,
+		candidate_type_logs.graduation_year,
+		candidate_type_logs.semester,
+		candidate_type_logs.notes,
+		candidate_type_logs.created_at
+	`).
+		Joins("JOIN auths AS actor ON actor.id = candidate_type_logs.changed_by_id").
+		Joins("LEFT JOIN staff_profiles AS sp ON sp.auth_id = candidate_type_logs.changed_by_id AND sp.deleted_at IS NULL").
+		Order("candidate_type_logs.created_at DESC, candidate_type_logs.id DESC").
 		Offset(offset).
 		Limit(limit).
 		Find(&items).Error; err != nil {

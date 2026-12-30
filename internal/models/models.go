@@ -222,6 +222,21 @@ type AcademicProfile struct {
 	Career  Career  `json:"-" gorm:"foreignKey:CareerID"`
 }
 
+type CandidateTypeLog struct {
+	ID             uint64    `json:"id" gorm:"primaryKey"`
+	AuthID         uint64    `json:"auth_id" gorm:"not null;index"`
+	FromType       string    `json:"from_type" gorm:"size:20;not null"`
+	ToType         string    `json:"to_type" gorm:"size:20;not null"`
+	ChangedByID    uint64    `json:"changed_by_id" gorm:"not null;index"`
+	GraduationYear *uint16   `json:"graduation_year,omitempty"`
+	Semester       *uint8    `json:"semester,omitempty"`
+	Notes          string    `json:"notes" gorm:"type:text"`
+	CreatedAt      time.Time `json:"created_at" gorm:"autoCreateTime"`
+
+	Auth      Auth `json:"-" gorm:"foreignKey:AuthID"`
+	ChangedBy Auth `json:"-" gorm:"foreignKey:ChangedByID"`
+}
+
 type Language struct {
 	ID     uint64 `json:"id" gorm:"primaryKey"`
 	Name   string `json:"name" gorm:"size:100;unique;not null"`
@@ -628,6 +643,7 @@ var Models = []any{
 	&StaffProfile{},
 	&CandidateProfile{},
 	&AcademicProfile{},
+	&CandidateTypeLog{},
 	&Language{},
 	&UserLanguage{},
 	&Skill{},

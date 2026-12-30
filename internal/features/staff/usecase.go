@@ -18,18 +18,20 @@ import (
 )
 
 type UseCase struct {
-	repo Repository
-	rd   *redis.Client
-	mk   *utils.PasetoMaker
-	host string
+	repo     Repository
+	rd       *redis.Client
+	mk       *utils.PasetoMaker
+	host     string
+	embedder EmbeddingEnqueuer
 }
 
-func NewUseCase(repo Repository, rd *redis.Client, mk *utils.PasetoMaker, host string) Service {
+func NewUseCase(repo Repository, rd *redis.Client, mk *utils.PasetoMaker, host string, embedder EmbeddingEnqueuer) Service {
 	return &UseCase{
-		repo: repo,
-		rd:   rd,
-		mk:   mk,
-		host: strings.TrimRight(strings.TrimSpace(host), "/"),
+		repo:     repo,
+		rd:       rd,
+		mk:       mk,
+		host:     strings.TrimRight(strings.TrimSpace(host), "/"),
+		embedder: embedder,
 	}
 }
 
@@ -755,6 +757,258 @@ func (uc *UseCase) ListCompanyApprovalLogs(ctx context.Context, actorAuthID uint
 	}
 
 	return &PaginatedApprovalLogs{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages,
+		},
+	}, nil
+}
+
+func (uc *UseCase) ListCandidates(ctx context.Context, actorAuthID uint64, candidateType string, statusID uint64, search string, page int, pageSize int) (*PaginatedCandidates, error) {
+	if actorAuthID == 0 {
+		return nil, errorsx.BadRequest("ID de autenticación inválido")
+	}
+
+	actorRole, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
+	if err != nil {
+		return nil, err
+	}
+	if !IsAnyStaffRole(actorRole) {
+		return nil, errorsx.Forbidden("No tienes permisos para listar candidatos")
+	}
+
+	normalizedType := strings.ToLower(strings.TrimSpace(candidateType))
+	if normalizedType != "" && !IsCandidateRole(normalizedType) {
+		return nil, errorsx.BadRequest("Tipo de candidato inválido; permitidos: student, graduate, external")
+	}
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+
+	offset := (page - 1) * pageSize
+	items, total, err := uc.repo.ListCandidates(ctx, normalizedType, statusID, search, offset, pageSize)
+	if err != nil {
+		return nil, err
+	}
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	for i := range items {
+		if items[i].AvatarSlug != "" {
+			items[i].AvatarURL = utils.BuildEvidenceURL(items[i].AvatarSlug)
+		}
+	}
+
+	return &PaginatedCandidates{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages,
+		},
+	}, nil
+}
+
+func (uc *UseCase) GetCandidateByAuthID(ctx context.Context, actorAuthID uint64, targetAuthID uint64) (*CandidateDetailResponse, error) {
+	if actorAuthID == 0 || targetAuthID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	actorRole, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
+	if err != nil {
+		return nil, err
+	}
+	if !IsAnyStaffRole(actorRole) {
+		return nil, errorsx.Forbidden("No tienes permisos para ver el detalle de candidatos")
+	}
+
+	detail, err := uc.repo.GetCandidateByAuthID(ctx, targetAuthID)
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil {
+		return nil, errorsx.NotFound("Candidato no encontrado")
+	}
+
+	if detail.AvatarSlug != "" {
+		detail.AvatarURL = utils.BuildEvidenceURL(detail.AvatarSlug)
+	}
+	if detail.CurriculumVitaeSlug != "" {
+		detail.CurriculumVitaeURL = utils.BuildEvidenceURL(detail.CurriculumVitaeSlug)
+	}
+
+	return detail, nil
+}
+
+func (uc *UseCase) ChangeCandidateType(ctx context.Context, actorAuthID uint64, targetAuthID uint64, input ChangeCandidateTypeInput) (*CandidateDetailResponse, error) {
+	if actorAuthID == 0 || targetAuthID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	actorRole, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
+	if err != nil {
+		return nil, err
+	}
+
+	target, err := uc.repo.GetCandidateTypeTargetInfo(ctx, targetAuthID)
+	if err != nil {
+		return nil, err
+	}
+	if target == nil {
+		return nil, errorsx.NotFound("Candidato no encontrado")
+	}
+
+	if err := CanModifyCandidateType(actorRole, target.RoleName, target.Email); err != nil {
+		return nil, err
+	}
+
+	if !target.FullProfile || target.CandidateProfileID == 0 {
+		return nil, errorsx.BadRequest("El candidato debe completar su perfil antes de cambiar su tipo de usuario")
+	}
+
+	targetType, graduationYear, semester, err := ValidateCandidateTypeTransition(target.CandidateType, target.HasAcademicProfile, input)
+	if err != nil {
+		return nil, err
+	}
+
+	targetRoleID, err := uc.repo.GetRoleIDByName(ctx, targetType)
+	if err != nil || targetRoleID == 0 {
+		return nil, errorsx.Internal("Rol de candidato no configurado", err)
+	}
+
+	logEntry, err := NewCandidateTypeLog(target.AuthID, target.CandidateType, targetType, actorAuthID, graduationYear, semester, input.Notes)
+	if err != nil {
+		return nil, err
+	}
+
+	err = uc.repo.WithTransaction(func(txRepo Repository) error {
+		if err := txRepo.UpdateUserRole(ctx, target.AuthID, targetRoleID); err != nil {
+			return err
+		}
+
+		if err := txRepo.UpdateCandidateType(ctx, target.CandidateProfileID, targetType); err != nil {
+			return err
+		}
+
+		if targetType == RoleGraduate {
+			if !target.HasAcademicProfile {
+				academic, err := NewCandidateAcademicProfile(target.CandidateProfileID, input.Academic, graduationYear, nil)
+				if err != nil {
+					return err
+				}
+				if err := txRepo.CreateAcademicProfile(ctx, academic); err != nil {
+					if errors.Is(err, errorsx.ErrAlreadyExists) {
+						return errorsx.Conflict("La clave única académica ya se encuentra registrada")
+					}
+					return err
+				}
+			} else {
+				academicUpdates := map[string]any{
+					"graduation_year": graduationYear,
+					"semester":        nil,
+				}
+				if err := txRepo.UpdateAcademicProfileByCandidateID(ctx, target.CandidateProfileID, academicUpdates); err != nil {
+					return err
+				}
+			}
+		} else if targetType == RoleStudent {
+			if !target.HasAcademicProfile {
+				academic, err := NewCandidateAcademicProfile(target.CandidateProfileID, input.Academic, nil, semester)
+				if err != nil {
+					return err
+				}
+				if err := txRepo.CreateAcademicProfile(ctx, academic); err != nil {
+					if errors.Is(err, errorsx.ErrAlreadyExists) {
+						return errorsx.Conflict("La clave única académica ya se encuentra registrada")
+					}
+					return err
+				}
+			} else {
+				academicUpdates := map[string]any{
+					"graduation_year": nil,
+				}
+				if semester != nil {
+					academicUpdates["semester"] = semester
+				}
+				if err := txRepo.UpdateAcademicProfileByCandidateID(ctx, target.CandidateProfileID, academicUpdates); err != nil {
+					return err
+				}
+			}
+		}
+
+		return txRepo.CreateCandidateTypeLog(ctx, logEntry)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	revokeUserSessions(ctx, uc.rd, target.AuthID)
+
+	if uc.embedder != nil {
+		if err := uc.embedder.EnqueueCandidateEmbedding(ctx, target.AuthID); err != nil {
+			log.Printf("Error encolando embedding para candidato %d tras cambio de tipo: %v", target.AuthID, err)
+		}
+	}
+
+	recipientName := strings.TrimSpace(target.FirstName + " " + target.LastName)
+	if recipientName == "" {
+		recipientName = target.Email
+	}
+
+	utils.NotifyStatusChange(target.Email, "Actualización de tipo de perfil en Orrbi", templates.StatusNotificationData{
+		Title:         "Cambio de tipo de candidato",
+		RecipientName: recipientName,
+		Message:       "El equipo universitario ha actualizado tu tipo de perfil en Orrbi. Por seguridad, inicia sesión nuevamente para reflejar los cambios en tu cuenta.",
+		StatusLabel:   CandidateTypeLabel(targetType),
+		Notes:         strings.TrimSpace(input.Notes),
+	})
+
+	return uc.GetCandidateByAuthID(ctx, actorAuthID, targetAuthID)
+}
+
+func (uc *UseCase) ListCandidateTypeLogs(ctx context.Context, actorAuthID uint64, targetAuthID uint64, page int, pageSize int) (*PaginatedCandidateTypeLogs, error) {
+	if actorAuthID == 0 || targetAuthID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	actorRole, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
+	if err != nil {
+		return nil, err
+	}
+	if !IsAnyStaffRole(actorRole) {
+		return nil, errorsx.Forbidden("No tienes permisos para ver el historial de cambios de candidato")
+	}
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+
+	offset := (page - 1) * pageSize
+	items, total, err := uc.repo.ListCandidateTypeLogs(ctx, targetAuthID, offset, pageSize)
+	if err != nil {
+		return nil, err
+	}
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	return &PaginatedCandidateTypeLogs{
 		Data: items,
 		Paginate: models.Pagination{
 			Page:       page,
