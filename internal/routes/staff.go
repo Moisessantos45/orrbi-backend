@@ -43,5 +43,6 @@ func StaffRoutes(rg *gin.RouterGroup) {
 		adminGroup.GET("/users", h.ListStaff)
 		adminGroup.GET("/users/:id", h.GetStaffByAuthID)
 		adminGroup.GET("/candidates/:id/type-logs", h.ListCandidateTypeLogs)
+		adminGroup.GET("/login-logs", h.ListLoginLogs)
 	}
 }

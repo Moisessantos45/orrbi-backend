@@ -289,6 +289,10 @@ func (r *PostgresRepository) DeleteByID(id uint64) error {
 	)
 }
 
+func (r *PostgresRepository) CreateLoginLog(ctx context.Context, entry *models.LoginLog) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(entry).Error)
+}
+
 func (r *PostgresRepository) UpdateEmail(id uint64, email string) error {
 	result := r.db.Model(&models.Auth{}).Where("id = ?", id).Updates(map[string]any{
 		"email":           email,

@@ -213,12 +213,19 @@ func (a *UseCase) deleteSessionByUserID(ctx context.Context, userID uint64) {
 	_ = a.rd.Del(ctx, legacyKey).Err()
 }
 
-func (a *UseCase) Login(ctx context.Context, email string, password string) (*models.Auth, string, error) {
-	return a.loginWithPlatform(ctx, email, password, "web")
+func (a *UseCase) recordLoginAttempt(ctx context.Context, authID *uint64, email string, roleName string, platform string, meta LoginMetadata, success bool, failureReason string) {
+	entry := NewLoginLog(authID, email, roleName, platform, meta, success, failureReason)
+	if err := a.repo.CreateLoginLog(ctx, entry); err != nil {
+		log.Printf("Error registrando login_log para %s: %v", entry.Email, err)
+	}
 }
 
-func (a *UseCase) LoginMobile(ctx context.Context, email string, password string) (*models.Auth, string, error) {
-	return a.loginWithPlatform(ctx, email, password, "mobile")
+func (a *UseCase) Login(ctx context.Context, email string, password string, meta LoginMetadata) (*models.Auth, string, error) {
+	return a.loginWithPlatform(ctx, email, password, LoginPlatformWeb, meta)
+}
+
+func (a *UseCase) LoginMobile(ctx context.Context, email string, password string, meta LoginMetadata) (*models.Auth, string, error) {
+	return a.loginWithPlatform(ctx, email, password, LoginPlatformMobile, meta)
 }
 
 func (a *UseCase) GetSession(userId uint64) (*models.Auth, error) {
@@ -273,19 +280,22 @@ func (a *UseCase) GetInternalRoles(ctx context.Context) ([]models.Role, error) {
 	return roles, nil
 }
 
-func (a *UseCase) loginWithPlatform(ctx context.Context, email string, password string, platform string) (*models.Auth, string, error) {
+func (a *UseCase) loginWithPlatform(ctx context.Context, email string, password string, platform string, meta LoginMetadata) (*models.Auth, string, error) {
 	normalized := NormalizeEmail(email)
 	if !IsValidEmail(normalized) || password == "" || len(password) < minPasswordLen {
+		a.recordLoginAttempt(ctx, nil, normalized, "", platform, meta, false, FailureInvalidCredentials)
 		return nil, "", errorsx.ErrInvalidCredentials
 	}
 
 	user, err := a.repo.GetActiveUserByEmail(ctx, normalized)
 	if err != nil {
 		if errors.Is(err, errorsx.ErrCodeEmailNotVerified) {
+			a.recordLoginAttempt(ctx, nil, normalized, "", platform, meta, false, FailureEmailUnconfirmed)
 			return nil, "", errorsx.ErrCodeEmailNotVerified
 		}
 		if errors.Is(err, errorsx.ErrCodeAccountInactive) {
 			utils.BurnPasswordCheck(password)
+			a.recordLoginAttempt(ctx, nil, normalized, "", platform, meta, false, FailureAccountDisabled)
 			return nil, "", errorsx.ErrInvalidCredentials
 		}
 
@@ -294,10 +304,15 @@ func (a *UseCase) loginWithPlatform(ctx context.Context, email string, password 
 
 	if user == nil {
 		utils.BurnPasswordCheck(password)
+		a.recordLoginAttempt(ctx, nil, normalized, "", platform, meta, false, FailureInvalidCredentials)
 		return nil, "", errorsx.ErrInvalidCredentials
 	}
 
+	userIDCopy := user.ID
+	roleName := user.Role.Name
+
 	if !utils.CheckPasswordHash(password, user.PasswordHash) {
+		a.recordLoginAttempt(ctx, &userIDCopy, normalized, roleName, platform, meta, false, FailureInvalidCredentials)
 		return nil, "", errorsx.ErrInvalidCredentials
 	}
 
@@ -341,6 +356,8 @@ func (a *UseCase) loginWithPlatform(ctx context.Context, email string, password 
 		return nil, "", err
 	}
 
+	a.recordLoginAttempt(ctx, &userIDCopy, user.Email, roleName, platform, meta, true, "")
+
 	user.Token = accessToken
 	user.PasswordHash = ""
 	user.IsDemo = utils.IsDemoEmail(user.Email)
@@ -348,7 +365,7 @@ func (a *UseCase) loginWithPlatform(ctx context.Context, email string, password 
 	return user, refreshToken, nil
 }
 
-func (a *UseCase) Verify2FALogin(ctx context.Context, sessionID string, code string) (*models.Auth, string, error) {
+func (a *UseCase) Verify2FALogin(ctx context.Context, sessionID string, code string, meta LoginMetadata) (*models.Auth, string, error) {
 	if sessionID == "" {
 		return nil, "", errorsx.Unauthorized("Sesión temporal inválida o expirada")
 	}
@@ -383,13 +400,17 @@ func (a *UseCase) Verify2FALogin(ctx context.Context, sessionID string, code str
 		return nil, "", errorsx.Unauthorized("Sesión temporal inválida o expirada")
 	}
 
-	if !utils.VerifyTOTP(user.TwoFactorSecret, code) {
-		return nil, "", errorsx.Unauthorized("Código 2FA inválido")
-	}
-
 	platform := vals["platform"]
 	if platform == "" {
-		platform = "web"
+		platform = LoginPlatformWeb
+	}
+
+	userIDCopy := user.ID
+	roleName := user.Role.Name
+
+	if !utils.VerifyTOTP(user.TwoFactorSecret, code) {
+		a.recordLoginAttempt(ctx, &userIDCopy, user.Email, roleName, platform, meta, false, FailureInvalid2FA)
+		return nil, "", errorsx.Unauthorized("Código 2FA inválido")
 	}
 
 	_ = a.rd.Del(ctx, key).Err()
@@ -407,6 +428,8 @@ func (a *UseCase) Verify2FALogin(ctx context.Context, sessionID string, code str
 	if _, err = a.createSession(ctx, user, accessToken, refreshToken, platform); err != nil {
 		return nil, "", err
 	}
+
+	a.recordLoginAttempt(ctx, &userIDCopy, user.Email, roleName, platform, meta, true, "")
 
 	user.Token = accessToken
 	user.PasswordHash = ""

@@ -897,3 +897,63 @@ func (r *PostgresRepository) ExistsFormAssignment(ctx context.Context, formID ui
 func (r *PostgresRepository) CreateFormAssignment(ctx context.Context, assignment *models.FormAssignment) error {
 	return helper.TranslateDBError(r.db.WithContext(ctx).Create(assignment).Error)
 }
+
+func (r *PostgresRepository) ListLoginLogs(ctx context.Context, filter LoginLogFilter, offset int, limit int) ([]LoginLogItem, int64, error) {
+	baseQuery := r.db.WithContext(ctx).Table("login_logs")
+
+	if filter.Role != "" {
+		baseQuery = baseQuery.Where("login_logs.role_name = ?", filter.Role)
+	}
+	if filter.Platform != "" {
+		baseQuery = baseQuery.Where("login_logs.platform = ?", filter.Platform)
+	}
+	if filter.Success != nil {
+		baseQuery = baseQuery.Where("login_logs.success = ?", *filter.Success)
+	}
+	if filter.AuthID > 0 {
+		baseQuery = baseQuery.Where("login_logs.auth_id = ?", filter.AuthID)
+	}
+	if filter.From != nil {
+		baseQuery = baseQuery.Where("login_logs.created_at >= ?", *filter.From)
+	}
+	if filter.To != nil {
+		baseQuery = baseQuery.Where("login_logs.created_at <= ?", *filter.To)
+	}
+	if filter.Search != "" {
+		like := "%" + filter.Search + "%"
+		baseQuery = baseQuery.Where("login_logs.email ILIKE ? OR login_logs.ip_address ILIKE ?", like, like)
+	}
+
+	var totalCount int64
+	countSession := baseQuery.Session(&gorm.Session{})
+	dataSession := baseQuery.Session(&gorm.Session{})
+
+	if err := countSession.Count(&totalCount).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+	if totalCount == 0 {
+		return []LoginLogItem{}, 0, nil
+	}
+
+	items := make([]LoginLogItem, 0)
+	if err := dataSession.Select(`
+		login_logs.id,
+		login_logs.auth_id,
+		login_logs.email,
+		login_logs.role_name,
+		login_logs.platform,
+		login_logs.ip_address,
+		login_logs.user_agent,
+		login_logs.success,
+		login_logs.failure_reason,
+		login_logs.created_at
+	`).
+		Order("login_logs.created_at DESC, login_logs.id DESC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
+		return nil, 0, helper.TranslateDBError(err)
+	}
+
+	return items, totalCount, nil
+}

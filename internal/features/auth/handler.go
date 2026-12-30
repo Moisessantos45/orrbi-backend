@@ -76,7 +76,12 @@ func (h *Handler) Login(c *gin.Context) {
 		return
 	}
 
-	user, tokenOrSession, err := h.s.Login(ctx, req.Email, req.Password)
+	meta := LoginMetadata{
+		IPAddress: c.ClientIP(),
+		UserAgent: c.GetHeader("User-Agent"),
+	}
+
+	user, tokenOrSession, err := h.s.Login(ctx, req.Email, req.Password, meta)
 	if err != nil {
 		if errors.Is(err, errorsx.ErrCodeEmailNotVerified) {
 			c.JSON(http.StatusForbidden, gin.H{
@@ -120,7 +125,12 @@ func (h *Handler) LoginMobile(c *gin.Context) {
 		return
 	}
 
-	user, tokenOrSession, err := h.s.LoginMobile(ctx, req.Email, req.Password)
+	meta := LoginMetadata{
+		IPAddress: c.ClientIP(),
+		UserAgent: c.GetHeader("User-Agent"),
+	}
+
+	user, tokenOrSession, err := h.s.LoginMobile(ctx, req.Email, req.Password, meta)
 	if err != nil {
 		if errors.Is(err, errorsx.ErrCodeEmailNotVerified) {
 			c.JSON(http.StatusForbidden, gin.H{
@@ -183,7 +193,12 @@ func (h *Handler) Verify2FALogin(c *gin.Context) {
 		return
 	}
 
-	user, refreshToken, err := h.s.Verify2FALogin(ctx, sessionID, req.Code)
+	meta := LoginMetadata{
+		IPAddress: c.ClientIP(),
+		UserAgent: c.GetHeader("User-Agent"),
+	}
+
+	user, refreshToken, err := h.s.Verify2FALogin(ctx, sessionID, req.Code, meta)
 	if err != nil {
 		helper.RespondError(c, err)
 		return

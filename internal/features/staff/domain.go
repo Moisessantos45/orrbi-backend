@@ -375,6 +375,34 @@ type PaginatedCandidateTypeLogs struct {
 	Paginate models.Pagination      `json:"paginate"`
 }
 
+type LoginLogFilter struct {
+	Role     string
+	Platform string
+	Success  *bool
+	AuthID   uint64
+	Search   string
+	From     *time.Time
+	To       *time.Time
+}
+
+type LoginLogItem struct {
+	ID            uint64    `json:"id" gorm:"column:id"`
+	AuthID        *uint64   `json:"auth_id,omitempty" gorm:"column:auth_id"`
+	Email         string    `json:"email" gorm:"column:email"`
+	RoleName      string    `json:"role_name,omitempty" gorm:"column:role_name"`
+	Platform      string    `json:"platform" gorm:"column:platform"`
+	IPAddress     string    `json:"ip_address,omitempty" gorm:"column:ip_address"`
+	UserAgent     string    `json:"user_agent,omitempty" gorm:"column:user_agent"`
+	Success       bool      `json:"success" gorm:"column:success"`
+	FailureReason string    `json:"failure_reason,omitempty" gorm:"column:failure_reason"`
+	CreatedAt     time.Time `json:"created_at" gorm:"column:created_at"`
+}
+
+type PaginatedLoginLogs struct {
+	Data     []LoginLogItem    `json:"data"`
+	Paginate models.Pagination `json:"paginate"`
+}
+
 type Repository interface {
 	WithTransaction(fn func(repo Repository) error) error
 	GetAuthRoleByID(ctx context.Context, authID uint64) (string, error)
@@ -415,6 +443,7 @@ type Repository interface {
 	GetActiveGraduationFormIDs(ctx context.Context) ([]uint64, error)
 	ExistsFormAssignment(ctx context.Context, formID uint64, authID uint64) (bool, error)
 	CreateFormAssignment(ctx context.Context, assignment *models.FormAssignment) error
+	ListLoginLogs(ctx context.Context, filter LoginLogFilter, offset int, limit int) ([]LoginLogItem, int64, error)
 }
 
 type Service interface {
@@ -436,6 +465,7 @@ type Service interface {
 	GetCandidateByAuthID(ctx context.Context, actorAuthID uint64, targetAuthID uint64) (*CandidateDetailResponse, error)
 	ChangeCandidateType(ctx context.Context, actorAuthID uint64, targetAuthID uint64, input ChangeCandidateTypeInput) (*CandidateDetailResponse, error)
 	ListCandidateTypeLogs(ctx context.Context, actorAuthID uint64, targetAuthID uint64, page int, pageSize int) (*PaginatedCandidateTypeLogs, error)
+	ListLoginLogs(ctx context.Context, actorAuthID uint64, filter LoginLogFilter, page int, pageSize int) (*PaginatedLoginLogs, error)
 }
 
 func IsStaffManagerRole(role string) bool {
@@ -971,4 +1001,50 @@ func NewGraduationFormAssignment(formID uint64, authID uint64, assignedByID uint
 		ContextType:  FormContextGraduation,
 		ContextID:    ctxID,
 	}, nil
+}
+
+func IsKnownRoleName(role string) bool {
+	switch strings.ToLower(strings.TrimSpace(role)) {
+	case RoleAdmin, RoleManager, RoleCoordinator, RoleCompany, RoleStudent, RoleGraduate, RoleExternal:
+		return true
+	default:
+		return false
+	}
+}
+
+func ParseLoginDateBound(raw string, endOfDay bool) (*time.Time, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	if parsed, err := time.Parse(time.RFC3339, trimmed); err == nil {
+		return &parsed, nil
+	}
+	if parsed, err := time.ParseInLocation("2006-01-02", trimmed, time.Local); err == nil {
+		if endOfDay {
+			end := parsed.Add(24*time.Hour - time.Nanosecond)
+			return &end, nil
+		}
+		return &parsed, nil
+	}
+	return nil, errorsx.BadRequest("Formato de fecha inválido; usa YYYY-MM-DD o RFC3339")
+}
+
+func ValidateLoginLogFilter(filter LoginLogFilter) (LoginLogFilter, error) {
+	normalized := filter
+	normalized.Role = strings.ToLower(strings.TrimSpace(filter.Role))
+	normalized.Platform = strings.ToLower(strings.TrimSpace(filter.Platform))
+	normalized.Search = strings.TrimSpace(filter.Search)
+
+	if normalized.Role != "" && !IsKnownRoleName(normalized.Role) {
+		return LoginLogFilter{}, errorsx.BadRequest("Rol inválido para filtro de inicios de sesión")
+	}
+	if normalized.Platform != "" && normalized.Platform != "web" && normalized.Platform != "mobile" {
+		return LoginLogFilter{}, errorsx.BadRequest("Plataforma inválida; permitidas: web, mobile")
+	}
+	if normalized.From != nil && normalized.To != nil && normalized.To.Before(*normalized.From) {
+		return LoginLogFilter{}, errorsx.BadRequest("La fecha final no puede ser anterior a la fecha inicial")
+	}
+
+	return normalized, nil
 }

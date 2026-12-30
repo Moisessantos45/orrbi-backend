@@ -1045,3 +1045,50 @@ func (uc *UseCase) ListCandidateTypeLogs(ctx context.Context, actorAuthID uint64
 		},
 	}, nil
 }
+
+func (uc *UseCase) ListLoginLogs(ctx context.Context, actorAuthID uint64, filter LoginLogFilter, page int, pageSize int) (*PaginatedLoginLogs, error) {
+	if actorAuthID == 0 {
+		return nil, errorsx.BadRequest("ID de autenticación inválido")
+	}
+
+	actorRole, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
+	if err != nil {
+		return nil, err
+	}
+	if !IsStaffManagerRole(actorRole) {
+		return nil, errorsx.Forbidden("Solo administradores o managers pueden consultar el historial de inicios de sesión")
+	}
+
+	validatedFilter, err := ValidateLoginLogFilter(filter)
+	if err != nil {
+		return nil, err
+	}
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+
+	offset := (page - 1) * pageSize
+	items, total, err := uc.repo.ListLoginLogs(ctx, validatedFilter, offset, pageSize)
+	if err != nil {
+		return nil, err
+	}
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	return &PaginatedLoginLogs{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:       page,
+			PageSize:   pageSize,
+			Total:      total,
+			TotalPages: totalPages,
+		},
+	}, nil
+}

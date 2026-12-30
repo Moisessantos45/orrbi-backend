@@ -758,6 +758,21 @@ type FormAnswer struct {
 	Option     *FormQuestionOption `json:"-" gorm:"foreignKey:OptionID"`
 }
 
+type LoginLog struct {
+	ID            uint64    `json:"id" gorm:"primaryKey"`
+	AuthID        *uint64   `json:"auth_id,omitempty" gorm:"index:idx_login_logs_auth_created,priority:1"`
+	Email         string    `json:"email" gorm:"size:150;not null;index"`
+	RoleName      string    `json:"role_name,omitempty" gorm:"size:50;index"`
+	Platform      string    `json:"platform" gorm:"size:20;not null;index"`
+	IPAddress     string    `json:"ip_address,omitempty" gorm:"size:64"`
+	UserAgent     string    `json:"user_agent,omitempty" gorm:"size:500"`
+	Success       bool      `json:"success" gorm:"not null;index"`
+	FailureReason string    `json:"failure_reason,omitempty" gorm:"size:100"`
+	CreatedAt     time.Time `json:"created_at" gorm:"autoCreateTime;index;index:idx_login_logs_auth_created,priority:2,sort:desc"`
+
+	Auth *Auth `json:"-" gorm:"foreignKey:AuthID"`
+}
+
 var Models = []any{
 	&Role{},
 	&StatusUser{},
@@ -807,4 +822,5 @@ var Models = []any{
 	&FormSubmission{},
 	&FormAssignment{},
 	&FormAnswer{},
+	&LoginLog{},
 }

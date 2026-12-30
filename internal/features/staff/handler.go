@@ -6,6 +6,8 @@ import (
 	"orrbi/internal/shared/errorsx"
 	"orrbi/internal/shared/helper"
 	"orrbi/internal/shared/utils"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -528,6 +530,75 @@ func (h *Handler) ListCandidateTypeLogs(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"message":  "Historial de cambios de tipo obtenido exitosamente",
+		"data":     result.Data,
+		"paginate": result.Paginate,
+		"success":  true,
+	})
+}
+
+func (h *Handler) ListLoginLogs(c *gin.Context) {
+	_, actorAuthID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.ErrUnauthorized)
+		return
+	}
+
+	p, err := utils.ParsePagination(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	fromTime, err := ParseLoginDateBound(c.Query("from"), false)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	toTime, err := ParseLoginDateBound(c.Query("to"), true)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	var successPtr *bool
+	if rawSuccess := strings.TrimSpace(c.Query("success")); rawSuccess != "" {
+		parsed, parseErr := strconv.ParseBool(rawSuccess)
+		if parseErr != nil {
+			helper.RespondError(c, errorsx.BadRequest("El parámetro success debe ser true o false"))
+			return
+		}
+		successPtr = &parsed
+	}
+
+	var authID uint64
+	if rawAuthID := strings.TrimSpace(c.Query("auth_id")); rawAuthID != "" {
+		parsed, parseErr := strconv.ParseUint(rawAuthID, 10, 64)
+		if parseErr != nil {
+			helper.RespondError(c, errorsx.BadRequest("El parámetro auth_id es inválido"))
+			return
+		}
+		authID = parsed
+	}
+
+	filter := LoginLogFilter{
+		Role:     c.Query("role"),
+		Platform: c.Query("platform"),
+		Success:  successPtr,
+		AuthID:   authID,
+		Search:   c.Query("q"),
+		From:     fromTime,
+		To:       toTime,
+	}
+
+	result, err := h.s.ListLoginLogs(c.Request.Context(), actorAuthID, filter, p.Page, p.PageSize)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":  "Historial de inicios de sesión obtenido exitosamente",
 		"data":     result.Data,
 		"paginate": result.Paginate,
 		"success":  true,
