@@ -986,8 +986,8 @@ func (uc *UseCase) ListCandidateTypeLogs(ctx context.Context, actorAuthID uint64
 	if err != nil {
 		return nil, err
 	}
-	if !IsAnyStaffRole(actorRole) {
-		return nil, errorsx.Forbidden("No tienes permisos para ver el historial de cambios de candidato")
+	if !IsStaffManagerRole(actorRole) {
+		return nil, errorsx.Forbidden("Solo administradores o managers pueden ver el historial de cambios de candidato")
 	}
 
 	if page <= 0 {

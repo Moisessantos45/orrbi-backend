@@ -28,7 +28,6 @@ func StaffRoutes(rg *gin.RouterGroup) {
 		staffGroup.GET("/candidates", h.ListCandidates)
 		staffGroup.GET("/candidates/:id", h.GetCandidateByAuthID)
 		staffGroup.PATCH("/candidates/:id/type", h.ChangeCandidateType)
-		staffGroup.GET("/candidates/:id/type-logs", h.ListCandidateTypeLogs)
 
 		staffGroup.PATCH("/users/:id/status", h.UpdateUserStatus)
 		staffGroup.PATCH("/users/:id/password", h.UpdateUserPassword)
@@ -43,5 +42,6 @@ func StaffRoutes(rg *gin.RouterGroup) {
 		adminGroup.POST("/users", h.RegisterStaff)
 		adminGroup.GET("/users", h.ListStaff)
 		adminGroup.GET("/users/:id", h.GetStaffByAuthID)
+		adminGroup.GET("/candidates/:id/type-logs", h.ListCandidateTypeLogs)
 	}
 }
