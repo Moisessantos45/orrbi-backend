@@ -112,6 +112,7 @@ type CandidateCVData struct {
 type Repository interface {
 	WithTransaction(fn func(repo Repository) error) error
 	GetCandidateCVData(ctx context.Context, authID uint64) (*CandidateCVData, error)
+	GetAuthEmailByID(ctx context.Context, authID uint64) (string, error)
 	CreateFile(ctx context.Context, file *models.File) error
 	UpdateCurriculumVitaeID(ctx context.Context, authID uint64, fileID uint64) error
 }
@@ -193,5 +194,6 @@ func NewCVFile(authorID uint64, slug string, path string, size int64) (*models.F
 		Path:     trimmedPath,
 		MimeType: "application/pdf",
 		Size:     size,
+		IsPublic: false,
 	}, nil
 }

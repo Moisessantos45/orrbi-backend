@@ -111,6 +111,10 @@ func (uc *UseCase) GetFeed(ctx context.Context, authID uint64, filter FeedFilter
 		if items[i].CompanyLogoSlug != "" {
 			items[i].CompanyLogoURL = utils.BuildEvidenceURL(items[i].CompanyLogoSlug)
 		}
+		if !items[i].ShowSalary {
+			items[i].SalaryMin = nil
+			items[i].SalaryMax = nil
+		}
 	}
 
 	return &PaginatedFeed{
@@ -150,6 +154,10 @@ func (uc *UseCase) GetSavedOffers(ctx context.Context, authID uint64, page int, 
 	for i := range items {
 		if items[i].CompanyLogoSlug != "" {
 			items[i].CompanyLogoURL = utils.BuildEvidenceURL(items[i].CompanyLogoSlug)
+		}
+		if !items[i].ShowSalary {
+			items[i].SalaryMin = nil
+			items[i].SalaryMax = nil
 		}
 	}
 
@@ -210,9 +218,8 @@ func (uc *UseCase) GetSuggestedCandidates(ctx context.Context, recruiterAuthID u
 		if items[i].AvatarSlug != "" {
 			items[i].AvatarURL = utils.BuildEvidenceURL(items[i].AvatarSlug)
 		}
-		if items[i].CurriculumVitaeSlug != "" {
-			items[i].CurriculumVitaeURL = utils.BuildEvidenceURL(items[i].CurriculumVitaeSlug)
-		}
+		items[i].CurriculumVitaeSlug = ""
+		items[i].CurriculumVitaeURL = ""
 	}
 
 	return &PaginatedSuggestedCandidates{

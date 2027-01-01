@@ -61,6 +61,7 @@ func revokeUserSessions(ctx context.Context, rd *redis.Client, authID uint64) {
 		fmt.Sprintf("%s%d", cacheKeyStaffProfilePrefix, authID),
 		fmt.Sprintf("candidate_profile_%d", authID),
 		fmt.Sprintf("company_profile_%d", authID),
+		fmt.Sprintf("auth_role:%d", authID),
 	).Err()
 }
 
@@ -277,6 +278,39 @@ func (uc *UseCase) UploadAvatar(ctx context.Context, authID uint64, slug string,
 	return nil
 }
 
+func (uc *UseCase) rejectIfDemoStaffActor(ctx context.Context, actorAuthID uint64, actorRole string) error {
+	if strings.EqualFold(strings.TrimSpace(actorRole), RoleAdmin) {
+		return nil
+	}
+	actorEmail, err := uc.repo.GetAuthEmailByID(ctx, actorAuthID)
+	if err != nil {
+		return err
+	}
+	if utils.IsDemoEmail(actorEmail) {
+		return errorsx.Forbidden("Las cuentas de demostración no pueden realizar acciones administrativas")
+	}
+	return nil
+}
+
+func (uc *UseCase) checkDemoCompanyAccess(ctx context.Context, actorAuthID uint64, actorRole string, companyID uint64) error {
+	if err := uc.rejectIfDemoStaffActor(ctx, actorAuthID, actorRole); err != nil {
+		return err
+	}
+	if strings.EqualFold(strings.TrimSpace(actorRole), RoleAdmin) {
+		return nil
+	}
+	emails, err := uc.repo.GetCompanyMemberEmails(ctx, companyID)
+	if err != nil {
+		return err
+	}
+	for _, email := range emails {
+		if utils.IsDemoEmail(email) {
+			return errorsx.Forbidden("Solo un administrador puede modificar empresas de demostración")
+		}
+	}
+	return nil
+}
+
 func (uc *UseCase) authorizeTargetUserManagement(ctx context.Context, actorAuthID uint64, targetAuthID uint64) error {
 	if actorAuthID == 0 || targetAuthID == 0 {
 		return errorsx.BadRequest("ID de usuario inválido")
@@ -289,6 +323,9 @@ func (uc *UseCase) authorizeTargetUserManagement(ctx context.Context, actorAuthI
 	if !IsAnyStaffRole(actorRole) {
 		return errorsx.Forbidden("No tienes permisos para administrar cuentas de usuario")
 	}
+	if err := uc.rejectIfDemoStaffActor(ctx, actorAuthID, actorRole); err != nil {
+		return err
+	}
 
 	targetRole, err := uc.repo.GetAuthRoleByID(ctx, targetAuthID)
 	if err != nil {
@@ -300,6 +337,16 @@ func (uc *UseCase) authorizeTargetUserManagement(ctx context.Context, actorAuthI
 
 	if !CanManageUserAccount(actorRole, targetRole) {
 		return errorsx.Forbidden("No tienes nivel de acceso suficiente para modificar esta cuenta")
+	}
+
+	if !strings.EqualFold(strings.TrimSpace(actorRole), RoleAdmin) {
+		targetEmail, err := uc.repo.GetAuthEmailByID(ctx, targetAuthID)
+		if err != nil {
+			return err
+		}
+		if utils.IsDemoEmail(targetEmail) {
+			return errorsx.Forbidden("Solo un administrador puede modificar cuentas de demostración")
+		}
 	}
 
 	return nil
@@ -323,7 +370,14 @@ func (uc *UseCase) UpdateUserStatus(ctx context.Context, actorAuthID uint64, tar
 		return err
 	}
 
-	invalidateStaffCache(ctx, uc.rd, targetAuthID)
+	if normalizedStatus != "habilitado" {
+		revokeUserSessions(ctx, uc.rd, targetAuthID)
+	} else {
+		invalidateStaffCache(ctx, uc.rd, targetAuthID)
+		if uc.rd != nil {
+			_ = uc.rd.Del(ctx, fmt.Sprintf("auth_role:%d", targetAuthID)).Err()
+		}
+	}
 	return nil
 }
 
@@ -549,6 +603,9 @@ func (uc *UseCase) UpdateCompany(ctx context.Context, actorAuthID uint64, compan
 	if !IsAnyStaffRole(actorRole) {
 		return errorsx.Forbidden("No tienes permisos para actualizar empresas")
 	}
+	if err := uc.checkDemoCompanyAccess(ctx, actorAuthID, actorRole, companyID); err != nil {
+		return err
+	}
 
 	data := BuildCompanyUpdateData(input)
 	if len(data) == 0 {
@@ -657,6 +714,9 @@ func (uc *UseCase) ReviewCompany(ctx context.Context, actorAuthID uint64, compan
 	}
 	if !IsAnyStaffRole(actorRole) {
 		return errorsx.Forbidden("No tienes permisos para revisar empresas")
+	}
+	if err := uc.checkDemoCompanyAccess(ctx, actorAuthID, actorRole, companyID); err != nil {
+		return err
 	}
 
 	targetStatus := strings.ToLower(strings.TrimSpace(input.StatusName))
@@ -841,11 +901,21 @@ func (uc *UseCase) GetCandidateByAuthID(ctx context.Context, actorAuthID uint64,
 		return nil, errorsx.NotFound("Candidato no encontrado")
 	}
 
+	if !strings.EqualFold(strings.TrimSpace(actorRole), RoleAdmin) {
+		actorEmail, err := uc.repo.GetAuthEmailByID(ctx, actorAuthID)
+		if err != nil {
+			return nil, err
+		}
+		if utils.IsDemoEmail(actorEmail) && !utils.IsDemoEmail(detail.Email) {
+			return nil, errorsx.Forbidden("Las cuentas de demostración no pueden consultar datos personales de usuarios reales")
+		}
+	}
+
 	if detail.AvatarSlug != "" {
 		detail.AvatarURL = utils.BuildEvidenceURL(detail.AvatarSlug)
 	}
 	if detail.CurriculumVitaeSlug != "" {
-		detail.CurriculumVitaeURL = utils.BuildEvidenceURL(detail.CurriculumVitaeSlug)
+		detail.CurriculumVitaeURL = utils.BuildPrivateStorageURL(detail.CurriculumVitaeSlug)
 	}
 
 	return detail, nil
@@ -858,6 +928,9 @@ func (uc *UseCase) ChangeCandidateType(ctx context.Context, actorAuthID uint64, 
 
 	actorRole, err := uc.repo.GetAuthRoleByID(ctx, actorAuthID)
 	if err != nil {
+		return nil, err
+	}
+	if err := uc.rejectIfDemoStaffActor(ctx, actorAuthID, actorRole); err != nil {
 		return nil, err
 	}
 

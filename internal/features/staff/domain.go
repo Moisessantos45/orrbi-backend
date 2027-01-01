@@ -406,6 +406,7 @@ type PaginatedLoginLogs struct {
 type Repository interface {
 	WithTransaction(fn func(repo Repository) error) error
 	GetAuthRoleByID(ctx context.Context, authID uint64) (string, error)
+	GetAuthEmailByID(ctx context.Context, authID uint64) (string, error)
 	ExistsByEmail(ctx context.Context, email string) (bool, error)
 	GetRoleIDByName(ctx context.Context, name string) (uint64, error)
 	GetStatusUserIDByName(ctx context.Context, name string) (uint64, error)
@@ -429,6 +430,7 @@ type Repository interface {
 	GetCompanyCurrentStatus(ctx context.Context, companyID uint64) (uint64, error)
 	UpdateCompanyReview(ctx context.Context, companyID uint64, statusCompanyID uint64, reviewedByID uint64, reviewNotes string) error
 	GetCompanyMemberAuthIDs(ctx context.Context, companyID uint64) ([]uint64, error)
+	GetCompanyMemberEmails(ctx context.Context, companyID uint64) ([]string, error)
 	GetCompanyNotificationContact(ctx context.Context, companyID uint64) (string, string, error)
 	ListCompanyApprovalLogs(ctx context.Context, companyID uint64, offset int, limit int) ([]CompanyApprovalLogItem, int64, error)
 	ListCandidates(ctx context.Context, candidateType string, statusID uint64, search string, offset int, limit int) ([]CandidateListItem, int64, error)
@@ -814,6 +816,7 @@ func NewFile(authorID uint64, slug string, path string, mimeType string, size in
 		Path:     trimmedPath,
 		MimeType: trimmedMime,
 		Size:     size,
+		IsPublic: true,
 	}, nil
 }
 

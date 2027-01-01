@@ -25,7 +25,7 @@ func attachDetailURLs(detail *PostulationDetailResponse) {
 		return
 	}
 	if detail.CurriculumVitaeSlug != "" {
-		detail.CurriculumVitaeURL = utils.BuildEvidenceURL(detail.CurriculumVitaeSlug)
+		detail.CurriculumVitaeURL = utils.BuildPrivateStorageURL(detail.CurriculumVitaeSlug)
 	}
 	if detail.Offer != nil && detail.Offer.LogoSlug != "" {
 		detail.Offer.LogoURL = utils.BuildEvidenceURL(detail.Offer.LogoSlug)
@@ -245,7 +245,7 @@ func (uc *UseCase) GetOfferPostulations(ctx context.Context, recruiterAuthID uin
 			items[i].AvatarURL = utils.BuildEvidenceURL(items[i].AvatarSlug)
 		}
 		if items[i].CurriculumVitaeSlug != "" {
-			items[i].CurriculumVitaeURL = utils.BuildEvidenceURL(items[i].CurriculumVitaeSlug)
+			items[i].CurriculumVitaeURL = utils.BuildPrivateStorageURL(items[i].CurriculumVitaeSlug)
 		}
 	}
 

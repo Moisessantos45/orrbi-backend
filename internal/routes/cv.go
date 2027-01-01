@@ -20,6 +20,7 @@ func CVRoutes(rg *gin.RouterGroup) {
 
 	protected := rg.Group("/cv")
 	protected.Use(authMiddleware())
+	protected.Use(requireRolesMiddleware("student", "graduate", "external"))
 	protected.Use(middleware.RateLimiterRedis(config.Rdb, "cv_compile", rate.Limit(0.2), 3))
 	protected.Use(idempotencyMiddleware())
 	{

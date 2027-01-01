@@ -57,6 +57,10 @@ func main() {
 
 	initTimezone()
 
+	if err := utils.ValidatePasetoKey(); err != nil {
+		log.Fatalf("Error de configuración de seguridad: %v", err)
+	}
+
 	isProd := strings.TrimSpace(os.Getenv("GO_ENV")) == "prod"
 	slog.SetDefault(middleware.NewAppLogger(isProd))
 

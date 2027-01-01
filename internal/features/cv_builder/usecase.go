@@ -134,7 +134,7 @@ func (uc *UseCase) saveCompiledCV(ctx context.Context, authID uint64, pdfBytes [
 	return &GeneratedCVResponse{
 		FileID:             fileEntity.ID,
 		Slug:               fileEntity.Slug,
-		CurriculumVitaeURL: utils.BuildEvidenceURL(fileEntity.Slug),
+		CurriculumVitaeURL: utils.BuildPrivateStorageURL(fileEntity.Slug),
 		Engine:             engine,
 		Template:           template,
 		Size:               fileEntity.Size,
@@ -165,6 +165,9 @@ func (uc *UseCase) GenerateFromProfile(ctx context.Context, authID uint64, input
 	}
 
 	source := RenderCVSource(engine, template, *data)
+	if utils.IsDemoEmail(data.Email) {
+		return nil, errorsx.Forbidden("Las cuentas de demostración no pueden sobrescribir su CV")
+	}
 
 	pdfBytes, err := compileDocument(ctx, engine, source)
 	if err != nil {
@@ -182,6 +185,9 @@ func (uc *UseCase) CompileCustom(ctx context.Context, authID uint64, input Compi
 	engine, err := ResolveEngine(input.Engine)
 	if err != nil {
 		return nil, err
+	}
+	if engine == EngineLatex {
+		return nil, errorsx.BadRequest("La compilación de código fuente personalizado solo está habilitada para Typst")
 	}
 
 	if strings.TrimSpace(input.Content) == "" {
@@ -201,6 +207,14 @@ func (uc *UseCase) CompileCustom(ctx context.Context, authID uint64, input Compi
 		return &CompilePreviewResult{
 			PDFBytes: pdfBytes,
 		}, nil
+	}
+
+	email, err := uc.repo.GetAuthEmailByID(ctx, authID)
+	if err != nil {
+		return nil, err
+	}
+	if utils.IsDemoEmail(email) {
+		return nil, errorsx.Forbidden("Las cuentas de demostración no pueden guardar cambios en su CV")
 	}
 
 	saved, err := uc.saveCompiledCV(ctx, authID, pdfBytes, engine, "")

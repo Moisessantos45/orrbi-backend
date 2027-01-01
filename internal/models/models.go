@@ -30,7 +30,7 @@ type Auth struct {
 	StatusUserID     uint64         `json:"status_user_id" gorm:"not null;index"`
 	Email            string         `json:"email" gorm:"size:150;uniqueIndex;not null"`
 	PasswordHash     string         `json:"-" gorm:"size:255;not null"`
-	TwoFactorSecret  string         `json:"-" gorm:"size:128"`
+	TwoFactorSecret  string         `json:"-" gorm:"size:255"`
 	TwoFactorEnabled bool           `json:"two_factor_enabled" gorm:"default:false"`
 	FirstSession     bool           `json:"first_session" gorm:"default:true"`
 	FullProfile      bool           `json:"full_profile" gorm:"default:false"`
@@ -53,6 +53,7 @@ type File struct {
 	MimeType string `json:"mime_type" gorm:"size:100;not null"` // ej. "image/jpeg"
 	Size     int64  `json:"size" gorm:"not null"`               // en bytes
 	AuthorID uint64 `json:"author_id" gorm:"not null;index"`
+	IsPublic bool   `json:"is_public" gorm:"default:false;not null;index"`
 
 	Url string `json:"url" gorm:"-"`
 

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"orrbi/internal/shared/templates"
 	"orrbi/internal/shared/utils"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -17,11 +18,15 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-const authRedisTimeout = 300 * time.Millisecond
+const (
+	authRedisTimeout = 300 * time.Millisecond
+	maxRequestIDLen  = 64
+)
 
 var (
-	reqIDPrefix  = initReqIDPrefix()
-	reqIDCounter atomic.Uint64
+	reqIDPrefix     = initReqIDPrefix()
+	reqIDCounter    atomic.Uint64
+	requestIDRegexp = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 )
 
 func AuthMiddleware(maker *utils.PasetoMaker, rd *redis.Client) gin.HandlerFunc {
@@ -46,8 +51,7 @@ func AuthMiddleware(maker *utils.PasetoMaker, rd *redis.Client) gin.HandlerFunc 
 			return
 		}
 
-		// Rechazar tokens que no sean de acceso (ej. refresh, confirm_account, reset_password)
-		if payload.Purpose != "" && payload.Purpose != utils.TokenPurposeAccess {
+		if payload.Purpose != utils.TokenPurposeAccess {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"msg": "invalid token purpose"})
 			return
 		}
@@ -95,7 +99,7 @@ func OptionalAuthMiddleware(maker *utils.PasetoMaker, rd *redis.Client) gin.Hand
 			return
 		}
 
-		if payload.Purpose != "" && payload.Purpose != utils.TokenPurposeAccess {
+		if payload.Purpose != utils.TokenPurposeAccess {
 			c.Next()
 			return
 		}
@@ -127,13 +131,15 @@ func StorageAuthMiddleware(maker *utils.PasetoMaker, rd *redis.Client) gin.Handl
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 		token := ""
+		fromCookie := false
 
 		if len(authHeader) >= 7 && strings.HasPrefix(authHeader, "Bearer ") {
 			token = strings.TrimSpace(authHeader[7:])
-		} else {
+		} else if c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead {
 			cookieToken, err := c.Cookie("refresh_token")
 			if err == nil && cookieToken != "" {
 				token = cookieToken
+				fromCookie = true
 			}
 		}
 
@@ -142,10 +148,19 @@ func StorageAuthMiddleware(maker *utils.PasetoMaker, rd *redis.Client) gin.Handl
 			return
 		}
 
-		// Validar firma/expiración PASETO antes de consultar Redis
 		payload, err := maker.VerifyToken(token)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"msg": "unauthorized"})
+			return
+		}
+
+		if fromCookie {
+			if payload.Purpose != utils.TokenPurposeRefresh {
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"msg": "invalid token purpose"})
+				return
+			}
+		} else if payload.Purpose != utils.TokenPurposeAccess {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"msg": "invalid token purpose"})
 			return
 		}
 
@@ -362,10 +377,17 @@ func NextRequestID() string {
 	return string(out)
 }
 
+func IsValidRequestID(raw string) bool {
+	if len(raw) == 0 || len(raw) > maxRequestIDLen {
+		return false
+	}
+	return requestIDRegexp.MatchString(raw)
+}
+
 func RequestIDMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		reqID := c.GetHeader("X-Request-ID")
-		if reqID == "" {
+		reqID := strings.TrimSpace(c.GetHeader("X-Request-ID"))
+		if !IsValidRequestID(reqID) {
 			reqID = NextRequestID()
 		}
 		c.Set("RequestID", reqID)

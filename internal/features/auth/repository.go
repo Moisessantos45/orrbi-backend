@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"orrbi/internal/models"
 	"orrbi/internal/shared/errorsx"
 	"orrbi/internal/shared/helper"
@@ -213,16 +212,6 @@ func (r *PostgresRepository) GetActiveUserByEmail(ctx context.Context, email str
 			return nil, nil
 		}
 		return nil, helper.TranslateDBError(err)
-	}
-
-	if user.StatusUser.Name != StatusEnabled {
-		log.Printf("Intento de inicio de sesión con cuenta en estatus %q: %s", user.StatusUser.Name, email)
-		return nil, errorsx.ErrCodeAccountInactive
-	}
-
-	if !user.EmailConfirmed {
-		log.Printf("Intento de inicio de sesión con email no verificado: %s", email)
-		return nil, errorsx.ErrCodeEmailNotVerified
 	}
 
 	return &user, nil

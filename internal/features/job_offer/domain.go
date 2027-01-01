@@ -394,10 +394,10 @@ type Service interface {
 	Review(ctx context.Context, actorAuthID uint64, offerID uint64, input ReviewJobOfferInput) error
 	ListApprovalLogsForStaff(ctx context.Context, actorAuthID uint64, offerID uint64, page int, pageSize int) (*PaginatedApprovalLogs, error)
 	ListApprovalLogsForCompany(ctx context.Context, authID uint64, offerID uint64, page int, pageSize int) (*PaginatedApprovalLogs, error)
-	GetSkills(ctx context.Context, offerID uint64) ([]JobOfferSkillDetail, error)
+	GetSkills(ctx context.Context, offerID uint64, viewerAuthID uint64) ([]JobOfferSkillDetail, error)
 	AddSkill(ctx context.Context, authID uint64, offerID uint64, input OfferSkillInput) error
 	RemoveSkill(ctx context.Context, authID uint64, offerID uint64, skillID uint64) error
-	GetLanguages(ctx context.Context, offerID uint64) ([]JobOfferLanguageDetail, error)
+	GetLanguages(ctx context.Context, offerID uint64, viewerAuthID uint64) ([]JobOfferLanguageDetail, error)
 	AddLanguage(ctx context.Context, authID uint64, offerID uint64, input OfferLanguageInput) error
 	RemoveLanguage(ctx context.Context, authID uint64, offerID uint64, languageID uint64) error
 	SuggestSkills(ctx context.Context, input SuggestSkillsInput) ([]SuggestedSkillItem, error)

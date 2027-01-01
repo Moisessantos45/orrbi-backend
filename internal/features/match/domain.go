@@ -205,6 +205,7 @@ type MatchExplanationRaw struct {
 	OfferJobTypeID      uint64
 	OfferSalaryMin      *float64
 	OfferSalaryMax      *float64
+	ShowSalary          bool
 	PreferredModalityID *uint64
 	PreferredJobTypeID  *uint64
 	ExpectedSalary      *float64
@@ -468,8 +469,10 @@ func BuildMatchExplanation(raw *MatchExplanationRaw, candidateType string, skill
 
 	prefs := ExplainPreferencesSummary{
 		ExpectedSalary: raw.ExpectedSalary,
-		OfferSalaryMin: raw.OfferSalaryMin,
-		OfferSalaryMax: raw.OfferSalaryMax,
+	}
+	if raw.ShowSalary {
+		prefs.OfferSalaryMin = raw.OfferSalaryMin
+		prefs.OfferSalaryMax = raw.OfferSalaryMax
 	}
 
 	if raw.PreferredModalityID != nil {

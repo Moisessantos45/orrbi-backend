@@ -60,6 +60,30 @@ func RequireRoles(db *gorm.DB, rd *redis.Client, allowedRoles ...string) gin.Han
 	}
 }
 
+func OptionalResolveRole(db *gorm.DB, rd *redis.Client) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		rawUserID, exists := c.Get("userID")
+		if !exists {
+			c.Next()
+			return
+		}
+		userIDStr, ok := rawUserID.(string)
+		if !ok || strings.TrimSpace(userIDStr) == "" {
+			c.Next()
+			return
+		}
+		userID, err := strconv.ParseUint(userIDStr, 10, 64)
+		if err != nil || userID == 0 {
+			c.Next()
+			return
+		}
+		if roleName, err := resolveUserRole(c.Request.Context(), db, rd, userID); err == nil && roleName != "" {
+			c.Set("userRole", roleName)
+		}
+		c.Next()
+	}
+}
+
 func resolveUserRole(ctx context.Context, db *gorm.DB, rd *redis.Client, userID uint64) (string, error) {
 	cacheKey := fmt.Sprintf("auth_role:%d", userID)
 

@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"net"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -15,17 +17,40 @@ import (
 
 var DB *gorm.DB
 
+func BuildPostgresDSN(host string, port string, user string, password string, dbname string, sslMode string) string {
+	mode := strings.TrimSpace(sslMode)
+	if mode == "" {
+		mode = "disable"
+	}
+
+	hostPort := strings.TrimSpace(host)
+	if p := strings.TrimSpace(port); p != "" {
+		hostPort = net.JoinHostPort(hostPort, p)
+	}
+
+	q := url.Values{}
+	q.Set("sslmode", mode)
+
+	u := &url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(user, password),
+		Host:     hostPort,
+		Path:     "/" + strings.TrimLeft(dbname, "/"),
+		RawQuery: q.Encode(),
+	}
+
+	return u.String()
+}
+
 func Connect() error {
 	host := os.Getenv("HOST")
 	port := os.Getenv("PORT")
 	user := os.Getenv("DBUSER")
 	password := os.Getenv("PASSWORD")
 	dbname := os.Getenv("DBNAME")
+	sslMode := os.Getenv("DB_SSLMODE")
 
-	dsn := fmt.Sprintf(
-		"host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
-		host, port, user, password, dbname,
-	)
+	dsn := BuildPostgresDSN(host, port, user, password, dbname, sslMode)
 
 	isProd := strings.TrimSpace(os.Getenv("GO_ENV")) == "prod"
 	logLevel := logger.Warn

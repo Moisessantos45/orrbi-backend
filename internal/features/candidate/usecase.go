@@ -72,7 +72,7 @@ func (uc *UseCase) GetByAuthID(ctx context.Context, authID uint64) (*CandidatePr
 		detail.AvatarURL = utils.BuildEvidenceURL(detail.AvatarSlug)
 	}
 	if detail.CurriculumVitaeSlug != "" {
-		detail.CurriculumVitaeURL = utils.BuildEvidenceURL(detail.CurriculumVitaeSlug)
+		detail.CurriculumVitaeURL = utils.BuildPrivateStorageURL(detail.CurriculumVitaeSlug)
 	}
 
 	if uc.rd != nil {
@@ -117,7 +117,21 @@ func (uc *UseCase) GetTrajectoriesByAuthID(ctx context.Context, authID uint64) (
 	return uc.repo.GetTrajectoriesByAuthID(ctx, authID)
 }
 
+func (uc *UseCase) rejectIfDemoUser(ctx context.Context, authID uint64) error {
+	existing, err := uc.repo.GetByAuthID(ctx, authID)
+	if err != nil {
+		return err
+	}
+	if existing != nil && utils.IsDemoEmail(existing.Email) {
+		return errorsx.Forbidden("Las cuentas de demostración no pueden modificar sus datos de perfil")
+	}
+	return nil
+}
+
 func (uc *UseCase) AddSkill(ctx context.Context, authID uint64, input AddSkillInput) error {
+	if err := uc.rejectIfDemoUser(ctx, authID); err != nil {
+		return err
+	}
 	entity, err := NewUserSkill(authID, input)
 	if err != nil {
 		return err
@@ -133,6 +147,9 @@ func (uc *UseCase) UpdateSkill(ctx context.Context, authID uint64, id uint64, in
 	if authID == 0 || id == 0 {
 		return errorsx.BadRequest("Parámetros inválidos")
 	}
+	if err := uc.rejectIfDemoUser(ctx, authID); err != nil {
+		return err
+	}
 	if input.Level < 1 || input.Level > 3 {
 		return errorsx.BadRequest("El nivel de habilidad debe estar entre 1 y 3")
 	}
@@ -147,6 +164,9 @@ func (uc *UseCase) DeleteSkill(ctx context.Context, authID uint64, id uint64) er
 	if authID == 0 || id == 0 {
 		return errorsx.BadRequest("Parámetros inválidos")
 	}
+	if err := uc.rejectIfDemoUser(ctx, authID); err != nil {
+		return err
+	}
 	if err := uc.repo.DeleteSkill(ctx, authID, id); err != nil {
 		return err
 	}
@@ -155,6 +175,9 @@ func (uc *UseCase) DeleteSkill(ctx context.Context, authID uint64, id uint64) er
 }
 
 func (uc *UseCase) AddLanguage(ctx context.Context, authID uint64, input AddLanguageInput) error {
+	if err := uc.rejectIfDemoUser(ctx, authID); err != nil {
+		return err
+	}
 	entity, err := NewUserLanguage(authID, input)
 	if err != nil {
 		return err
@@ -165,6 +188,9 @@ func (uc *UseCase) AddLanguage(ctx context.Context, authID uint64, input AddLang
 func (uc *UseCase) UpdateLanguage(ctx context.Context, authID uint64, id uint64, input UpdateLanguageInput) error {
 	if authID == 0 || id == 0 {
 		return errorsx.BadRequest("Parámetros inválidos")
+	}
+	if err := uc.rejectIfDemoUser(ctx, authID); err != nil {
+		return err
 	}
 	level, rank, err := ResolveLanguageLevel(input.Level)
 	if err != nil {
@@ -177,10 +203,16 @@ func (uc *UseCase) DeleteLanguage(ctx context.Context, authID uint64, id uint64)
 	if authID == 0 || id == 0 {
 		return errorsx.BadRequest("Parámetros inválidos")
 	}
+	if err := uc.rejectIfDemoUser(ctx, authID); err != nil {
+		return err
+	}
 	return uc.repo.DeleteLanguage(ctx, authID, id)
 }
 
 func (uc *UseCase) CreateTrajectory(ctx context.Context, authID uint64, input CreateTrajectoryInput) (*TrajectoryDetail, error) {
+	if err := uc.rejectIfDemoUser(ctx, authID); err != nil {
+		return nil, err
+	}
 	entity, err := NewTrajectory(authID, input)
 	if err != nil {
 		return nil, err
@@ -204,6 +236,9 @@ func (uc *UseCase) UpdateTrajectory(ctx context.Context, authID uint64, id uint6
 	if authID == 0 || id == 0 {
 		return errorsx.BadRequest("Parámetros inválidos")
 	}
+	if err := uc.rejectIfDemoUser(ctx, authID); err != nil {
+		return err
+	}
 	data, err := BuildTrajectoryUpdateData(input)
 	if err != nil {
 		return err
@@ -221,6 +256,9 @@ func (uc *UseCase) UpdateTrajectory(ctx context.Context, authID uint64, id uint6
 func (uc *UseCase) DeleteTrajectory(ctx context.Context, authID uint64, id uint64) error {
 	if authID == 0 || id == 0 {
 		return errorsx.BadRequest("Parámetros inválidos")
+	}
+	if err := uc.rejectIfDemoUser(ctx, authID); err != nil {
+		return err
 	}
 	if err := uc.repo.DeleteTrajectory(ctx, authID, id); err != nil {
 		return err
@@ -363,6 +401,9 @@ func (uc *UseCase) UpdateProfile(ctx context.Context, authID uint64, input Updat
 }
 
 func (uc *UseCase) UploadAvatar(ctx context.Context, authID uint64, slug string, path string, mimeType string, size int64) error {
+	if err := uc.rejectIfDemoUser(ctx, authID); err != nil {
+		return err
+	}
 	optimizedPath, optimizedSize, optErr := utils.OptimizeImage(path)
 	if optErr == nil && optimizedPath != "" {
 		path = optimizedPath
@@ -370,7 +411,7 @@ func (uc *UseCase) UploadAvatar(ctx context.Context, authID uint64, slug string,
 		mimeType = "image/jpeg"
 	}
 
-	file, err := NewFile(authID, slug, path, mimeType, size)
+	file, err := NewFile(authID, slug, path, mimeType, size, true)
 	if err != nil {
 		return err
 	}
@@ -391,7 +432,10 @@ func (uc *UseCase) UploadAvatar(ctx context.Context, authID uint64, slug string,
 }
 
 func (uc *UseCase) UploadCV(ctx context.Context, authID uint64, slug string, path string, mimeType string, size int64) error {
-	file, err := NewFile(authID, slug, path, mimeType, size)
+	if err := uc.rejectIfDemoUser(ctx, authID); err != nil {
+		return err
+	}
+	file, err := NewFile(authID, slug, path, mimeType, size, false)
 	if err != nil {
 		return err
 	}

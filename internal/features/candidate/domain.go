@@ -381,7 +381,7 @@ func NewCandidateMatch(authID uint64, preferredModalityID *uint64, preferredJobT
 	}, nil
 }
 
-func NewFile(authorID uint64, slug string, path string, mimeType string, size int64) (*models.File, error) {
+func NewFile(authorID uint64, slug string, path string, mimeType string, size int64, isPublic bool) (*models.File, error) {
 	if authorID == 0 {
 		return nil, errorsx.BadRequest("ID de autenticación inválido")
 	}
@@ -398,6 +398,7 @@ func NewFile(authorID uint64, slug string, path string, mimeType string, size in
 		Path:     trimmedPath,
 		MimeType: trimmedMime,
 		Size:     size,
+		IsPublic: isPublic,
 	}, nil
 }
 

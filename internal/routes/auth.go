@@ -17,14 +17,13 @@ func AuthRoutes(rg *gin.RouterGroup) {
 	strict := middleware.RateLimiterRedis(config.Rdb, "auth", rate.Every(time.Minute/5), 5)
 
 	public := rg.Group("")
-	public.Use(idempotencyMiddleware())
 	{
 		public.GET("/roles/public", h.GetPublicRoles)
 		public.POST("/login", strict, h.Login)
 		public.POST("/login-mobile", strict, h.LoginMobile)
 		public.POST("/forward-email-verification", strict, h.ForwardEmailVerification)
 		public.POST("/forgot-password", strict, h.SendPasswordReset)
-		public.POST("/register", strict, h.Register)
+		public.POST("/register", strict, idempotencyMiddleware(), h.Register)
 		public.POST("/logout", h.Logout)
 		public.POST("/refresh-token", h.RefreshToken)
 		public.POST("/refresh-token-mobile", h.RefreshTokenMobile)
@@ -32,7 +31,6 @@ func AuthRoutes(rg *gin.RouterGroup) {
 
 	preAuth := rg.Group("")
 	preAuth.Use(preAuthMiddleware())
-	preAuth.Use(idempotencyMiddleware())
 	{
 		preAuth.POST("/verify-2fa", strict, h.Verify2FALogin)
 	}
@@ -46,10 +44,10 @@ func AuthRoutes(rg *gin.RouterGroup) {
 	{
 		protected.GET("/session", h.GetSession)
 		protected.GET("/roles/internal", requireRolesMiddleware("admin", "manager"), h.GetInternalRoles)
-		protected.POST("/verify-email", h.VerifyEmail)
-		protected.PATCH("/change-password", h.UpdatePassword)
+		protected.POST("/verify-email", requireRolesMiddleware("admin", "manager", "coordinator"), strict, h.VerifyEmail)
+		protected.PATCH("/change-password", strict, h.UpdatePassword)
 		protected.POST("/2fa/enable", h.EnableTWOFA)
-		protected.POST("/2fa/confirm", h.ConfirmTWOFA)
-		protected.POST("/2fa/disable", h.DisableTWOFA)
+		protected.POST("/2fa/confirm", strict, h.ConfirmTWOFA)
+		protected.POST("/2fa/disable", strict, h.DisableTWOFA)
 	}
 }

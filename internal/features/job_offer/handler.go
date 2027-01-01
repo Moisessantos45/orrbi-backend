@@ -408,7 +408,9 @@ func (h *Handler) GetSkills(c *gin.Context) {
 		return
 	}
 
-	items, err := h.s.GetSkills(c.Request.Context(), offerID)
+	_, viewerAuthID, _ := utils.ExtractedParamsJwt(c)
+
+	items, err := h.s.GetSkills(c.Request.Context(), offerID, viewerAuthID)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
@@ -477,7 +479,9 @@ func (h *Handler) GetLanguages(c *gin.Context) {
 		return
 	}
 
-	items, err := h.s.GetLanguages(c.Request.Context(), offerID)
+	_, viewerAuthID, _ := utils.ExtractedParamsJwt(c)
+
+	items, err := h.s.GetLanguages(c.Request.Context(), offerID, viewerAuthID)
 	if err != nil {
 		helper.RespondError(c, err)
 		return

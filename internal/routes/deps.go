@@ -110,6 +110,10 @@ func requireRolesMiddleware(roles ...string) gin.HandlerFunc {
 	return middleware.RequireRoles(db.DB, config.Rdb, roles...)
 }
 
+func optionalRoleMiddleware() gin.HandlerFunc {
+	return middleware.OptionalResolveRole(db.DB, config.Rdb)
+}
+
 func idempotencyMiddleware() gin.HandlerFunc {
 	return middleware.IdempotencyMiddleware(config.Rdb)
 }

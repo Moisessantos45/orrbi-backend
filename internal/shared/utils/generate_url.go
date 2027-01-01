@@ -89,7 +89,7 @@ func ReplaceHost(host string) (string, error) {
 	return u.String(), nil
 }
 
-func BuildEvidenceURL(fileID string) string {
+func resolveStorageAPIBase() string {
 	env := strings.ToLower(strings.TrimSpace(os.Getenv("GO_ENV")))
 
 	var apiBase string
@@ -99,7 +99,13 @@ func BuildEvidenceURL(fileID string) string {
 		apiBase = os.Getenv("HOST_API_DEV")
 	}
 
-	apiBase = strings.TrimRight(apiBase, "/")
+	return strings.TrimRight(apiBase, "/")
+}
 
-	return fmt.Sprintf("%s/api/v1/storage/public/%s", apiBase, fileID)
+func BuildEvidenceURL(fileID string) string {
+	return fmt.Sprintf("%s/api/v1/storage/public/%s", resolveStorageAPIBase(), fileID)
+}
+
+func BuildPrivateStorageURL(fileID string) string {
+	return fmt.Sprintf("%s/api/v1/storage/%s", resolveStorageAPIBase(), fileID)
 }

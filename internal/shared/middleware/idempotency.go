@@ -3,11 +3,15 @@ package middleware
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -19,16 +23,20 @@ const (
 	idempotencyTTL          = 5 * time.Minute
 	idempotencyLockTTL      = 30 * time.Second
 	idempotencyRedisTimeout = 300 * time.Millisecond
-	idempotencyProcessing   = `{"status_code":0}`
+	idempotencyMinKeyLen    = 8
+	idempotencyMaxKeyLen    = 128
+	idempotencyMaxHashBytes = 2 << 20
 )
+
+var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 type cachedResponse struct {
 	StatusCode  int             `json:"status_code"`
 	ContentType string          `json:"content_type,omitempty"`
+	RequestHash string          `json:"request_hash,omitempty"`
 	Body        json.RawMessage `json:"body,omitempty"`
 }
 
-// bodyWriter wraps gin.ResponseWriter to capture the response body.
 type bodyWriter struct {
 	gin.ResponseWriter
 	body   *bytes.Buffer
@@ -63,9 +71,33 @@ func (w *bodyWriter) WriteHeaderNow() {
 	w.ResponseWriter.WriteHeaderNow()
 }
 
-// WriteString writes a string to the response (used by c.String internally).
 func (w *bodyWriter) WriteString(s string) (int, error) {
 	return w.Write([]byte(s))
+}
+
+func IsValidIdempotencyKey(key string) bool {
+	if len(key) < idempotencyMinKeyLen || len(key) > idempotencyMaxKeyLen {
+		return false
+	}
+	return idempotencyKeyPattern.MatchString(key)
+}
+
+func hashRequestBody(c *gin.Context) (string, error) {
+	if c.Request.Body == nil {
+		sum := sha256.Sum256(nil)
+		return hex.EncodeToString(sum[:]), nil
+	}
+	bodyBytes, err := io.ReadAll(io.LimitReader(c.Request.Body, idempotencyMaxHashBytes+1))
+	if err != nil {
+		return "", err
+	}
+	if len(bodyBytes) > idempotencyMaxHashBytes {
+		c.Request.Body = io.NopCloser(io.MultiReader(bytes.NewReader(bodyBytes), c.Request.Body))
+		return "", nil
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+	sum := sha256.Sum256(bodyBytes)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 func idempotencyScopeKey(c *gin.Context, key string) string {
@@ -80,7 +112,6 @@ func idempotencyScopeKey(c *gin.Context, key string) string {
 
 func IdempotencyMiddleware(rd *redis.Client) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Solo aplica a métodos que crean/modifican recursos
 		if c.Request.Method != http.MethodPost &&
 			c.Request.Method != http.MethodPut &&
 			c.Request.Method != http.MethodPatch {
@@ -94,17 +125,29 @@ func IdempotencyMiddleware(rd *redis.Client) gin.HandlerFunc {
 			return
 		}
 
-		// Degradación segura si Redis no está inicializado
+		if !IsValidIdempotencyKey(key) {
+			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+				"message": "X-Idempotency-Key inválido (debe tener entre 8 y 128 caracteres alfanuméricos, '.', '_' o '-')",
+			})
+			return
+		}
+
 		if rd == nil {
 			c.Next()
 			return
 		}
 
-		redisKey := idempotencyScopeKey(c, key)
+		reqHash, err := hashRequestBody(c)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"message": "No se pudo leer el cuerpo de la solicitud"})
+			return
+		}
 
-		// Adquisición atómica del lock para evitar race condition entre requests concurrentes
+		redisKey := idempotencyScopeKey(c, key)
+		processingPayload, _ := json.Marshal(cachedResponse{StatusCode: 0, RequestHash: reqHash})
+
 		lockCtx, cancelLock := context.WithTimeout(c.Request.Context(), idempotencyRedisTimeout)
-		acquired, err := rd.SetNX(lockCtx, redisKey, idempotencyProcessing, idempotencyLockTTL).Result()
+		acquired, err := rd.SetNX(lockCtx, redisKey, processingPayload, idempotencyLockTTL).Result()
 		cancelLock()
 		if err != nil {
 			slog.Warn("idempotency redis SetNX failed, bypassing",
@@ -122,9 +165,8 @@ func IdempotencyMiddleware(rd *redis.Client) gin.HandlerFunc {
 
 			if err != nil {
 				if errors.Is(err, redis.Nil) {
-					// La clave expiró o se limpió justo entre SetNX y Get; reintentar lock una vez
 					retryCtx, cancelRetry := context.WithTimeout(c.Request.Context(), idempotencyRedisTimeout)
-					acquired, err = rd.SetNX(retryCtx, redisKey, idempotencyProcessing, idempotencyLockTTL).Result()
+					acquired, err = rd.SetNX(retryCtx, redisKey, processingPayload, idempotencyLockTTL).Result()
 					cancelRetry()
 					if err != nil {
 						slog.Warn("idempotency redis retry SetNX failed, bypassing",
@@ -148,28 +190,34 @@ func IdempotencyMiddleware(rd *redis.Client) gin.HandlerFunc {
 				}
 			} else {
 				var cached cachedResponse
-				if json.Unmarshal([]byte(val), &cached) == nil && cached.StatusCode > 0 {
-					contentType := cached.ContentType
-					if contentType == "" {
-						contentType = "application/json; charset=utf-8"
+				if json.Unmarshal([]byte(val), &cached) == nil {
+					if cached.RequestHash != "" && reqHash != "" && cached.RequestHash != reqHash {
+						c.AbortWithStatusJSON(http.StatusUnprocessableEntity, gin.H{
+							"message": "La llave de idempotencia ya fue utilizada con una solicitud diferente",
+						})
+						return
 					}
-					c.Header("Content-Type", contentType)
-					c.Header("X-Idempotency-Replayed", "true")
-					c.Writer.WriteHeader(cached.StatusCode)
-					if len(cached.Body) > 0 {
-						_, _ = c.Writer.Write(cached.Body)
+					if cached.StatusCode > 0 {
+						contentType := cached.ContentType
+						if contentType == "" {
+							contentType = "application/json; charset=utf-8"
+						}
+						c.Header("Content-Type", contentType)
+						c.Header("X-Idempotency-Replayed", "true")
+						c.Writer.WriteHeader(cached.StatusCode)
+						if len(cached.Body) > 0 {
+							_, _ = c.Writer.Write(cached.Body)
+						}
+						c.Abort()
+						return
 					}
-					c.Abort()
-					return
 				}
 
-				// Key existe pero sigue en estado "processing"
 				c.AbortWithStatusJSON(http.StatusConflict, gin.H{"message": "Request ya en proceso"})
 				return
 			}
 		}
 
-		// Liberar el lock si el handler entra en panic antes de completar
 		completed := false
 		defer func() {
 			if !completed {
@@ -179,7 +227,6 @@ func IdempotencyMiddleware(rd *redis.Client) gin.HandlerFunc {
 			}
 		}()
 
-		// Wrap response writer para capturar la respuesta
 		bw := &bodyWriter{
 			ResponseWriter: c.Writer,
 			body:           &bytes.Buffer{},
@@ -191,7 +238,6 @@ func IdempotencyMiddleware(rd *redis.Client) gin.HandlerFunc {
 
 		completed = true
 
-		// Después del handler: cachear o limpiar usando contexto independiente con timeout
 		finalStatus := bw.status
 		if finalStatus == 0 {
 			finalStatus = c.Writer.Status()
@@ -205,11 +251,11 @@ func IdempotencyMiddleware(rd *redis.Client) gin.HandlerFunc {
 
 		if finalStatus >= 200 && finalStatus < 400 {
 			rawBody := bw.body.Bytes()
-			// Evita cachear payloads comprimidos o no-JSON que corromperían json.RawMessage
 			if len(rawBody) == 0 || json.Valid(rawBody) {
 				cached := cachedResponse{
 					StatusCode:  finalStatus,
 					ContentType: c.Writer.Header().Get("Content-Type"),
+					RequestHash: reqHash,
 				}
 				if len(rawBody) > 0 {
 					cached.Body = json.RawMessage(rawBody)
@@ -226,7 +272,6 @@ func IdempotencyMiddleware(rd *redis.Client) gin.HandlerFunc {
 			}
 		}
 
-		// Error del handler o respuesta no cacheable: eliminar lock para permitir reintento
 		if delErr := rd.Del(saveCtx, redisKey).Err(); delErr != nil {
 			slog.Warn("idempotency redis Del failed",
 				"request_id", c.GetString("RequestID"),

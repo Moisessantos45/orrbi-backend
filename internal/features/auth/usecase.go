@@ -10,6 +10,7 @@ import (
 	"orrbi/internal/shared/templates"
 	"orrbi/internal/shared/utils"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -121,11 +122,25 @@ func (a *UseCase) refreshTokensByPlatform(ctx context.Context, token string, def
 		return "", "", errorsx.Unauthorized("Token de refresco inválido o expirado")
 	}
 
-	if payload.Purpose != "" && payload.Purpose != utils.TokenPurposeRefresh {
+	if payload.Purpose != utils.TokenPurposeRefresh {
 		return "", "", errorsx.Unauthorized("Token de refresco inválido")
 	}
 
 	userId := payload.UserID
+	uid, parseErr := strconv.ParseUint(userId, 10, 64)
+	if parseErr != nil || uid == 0 {
+		return "", "", errorsx.Unauthorized("Token de refresco inválido")
+	}
+
+	activeUser, err := a.repo.GetByID(uid)
+	if err != nil {
+		return "", "", err
+	}
+	if activeUser == nil || activeUser.StatusUser.Name != StatusEnabled {
+		a.deleteSessionByUserID(ctx, uid)
+		return "", "", errorsx.Unauthorized("Cuenta inhabilitada o sesión revocada")
+	}
+
 	platform := payload.Platform
 	if platform == "" {
 		platform = defaultPlatform
@@ -289,16 +304,6 @@ func (a *UseCase) loginWithPlatform(ctx context.Context, email string, password 
 
 	user, err := a.repo.GetActiveUserByEmail(ctx, normalized)
 	if err != nil {
-		if errors.Is(err, errorsx.ErrCodeEmailNotVerified) {
-			a.recordLoginAttempt(ctx, nil, normalized, "", platform, meta, false, FailureEmailUnconfirmed)
-			return nil, "", errorsx.ErrCodeEmailNotVerified
-		}
-		if errors.Is(err, errorsx.ErrCodeAccountInactive) {
-			utils.BurnPasswordCheck(password)
-			a.recordLoginAttempt(ctx, nil, normalized, "", platform, meta, false, FailureAccountDisabled)
-			return nil, "", errorsx.ErrInvalidCredentials
-		}
-
 		return nil, "", err
 	}
 
@@ -314,6 +319,16 @@ func (a *UseCase) loginWithPlatform(ctx context.Context, email string, password 
 	if !utils.CheckPasswordHash(password, user.PasswordHash) {
 		a.recordLoginAttempt(ctx, &userIDCopy, normalized, roleName, platform, meta, false, FailureInvalidCredentials)
 		return nil, "", errorsx.ErrInvalidCredentials
+	}
+
+	if user.StatusUser.Name != StatusEnabled {
+		a.recordLoginAttempt(ctx, &userIDCopy, normalized, roleName, platform, meta, false, FailureAccountDisabled)
+		return nil, "", errorsx.ErrInvalidCredentials
+	}
+
+	if !user.EmailConfirmed {
+		a.recordLoginAttempt(ctx, &userIDCopy, normalized, roleName, platform, meta, false, FailureEmailUnconfirmed)
+		return nil, "", errorsx.ErrCodeEmailNotVerified
 	}
 
 	if user.TwoFactorEnabled {
@@ -408,8 +423,13 @@ func (a *UseCase) Verify2FALogin(ctx context.Context, sessionID string, code str
 	userIDCopy := user.ID
 	roleName := user.Role.Name
 
-	if !utils.VerifyTOTP(user.TwoFactorSecret, code) {
+	secret, decErr := utils.DecryptTwoFactorSecret(user.TwoFactorSecret)
+	if decErr != nil || !utils.VerifyTOTP(secret, code) || !a.consumeTOTPCode(ctx, user.ID, code) {
 		a.recordLoginAttempt(ctx, &userIDCopy, user.Email, roleName, platform, meta, false, FailureInvalid2FA)
+		if attempts, incErr := a.rd.HIncrBy(ctx, key, "attempts", 1).Result(); incErr == nil && attempts >= 5 {
+			_ = a.rd.Del(ctx, key).Err()
+			return nil, "", errorsx.Unauthorized("Demasiados intentos fallidos; inicia sesión nuevamente")
+		}
 		return nil, "", errorsx.Unauthorized("Código 2FA inválido")
 	}
 
@@ -837,7 +857,22 @@ func (a *UseCase) EnableTWOFA(ctx context.Context, userId uint64) (string, strin
 	return uri, secret, nil
 }
 
-// ConfirmTWOFA valida el primer código TOTP contra el secreto pendiente en Redis y activa 2FA en BD.
+func (a *UseCase) consumeTOTPCode(ctx context.Context, userID uint64, code string) bool {
+	if a.rd == nil {
+		return true
+	}
+	trimmed := strings.TrimSpace(code)
+	if trimmed == "" {
+		return false
+	}
+	replayKey := fmt.Sprintf("totp_used:%d:%s", userID, trimmed)
+	ok, err := a.rd.SetNX(ctx, replayKey, "1", 60*time.Second).Result()
+	if err != nil {
+		return true
+	}
+	return ok
+}
+
 func (a *UseCase) ConfirmTWOFA(ctx context.Context, userId uint64, code string) error {
 	if userId == 0 {
 		return errorsx.BadRequest("ID de usuario inválido")
@@ -849,11 +884,16 @@ func (a *UseCase) ConfirmTWOFA(ctx context.Context, userId uint64, code string) 
 		return errorsx.BadRequest("No hay una configuración de 2FA pendiente o ha expirado")
 	}
 
-	if !utils.VerifyTOTP(secret, code) {
+	if !utils.VerifyTOTP(secret, code) || !a.consumeTOTPCode(ctx, userId, code) {
 		return errorsx.BadRequest("Código 2FA inválido")
 	}
 
-	if err := a.repo.SetTwoFactor(userId, true, secret); err != nil {
+	encryptedSecret, err := utils.EncryptTwoFactorSecret(secret)
+	if err != nil {
+		return errorsx.Internal("No se pudo proteger el secreto de 2FA", err)
+	}
+
+	if err := a.repo.SetTwoFactor(userId, true, encryptedSecret); err != nil {
 		return errorsx.Internal("No se pudo activar la autenticación de dos factores", err)
 	}
 
@@ -878,10 +918,14 @@ func (a *UseCase) VerifyTOTP(userId uint64, code string) (bool, error) {
 		return false, errorsx.BadRequest("La autenticación de dos factores no está habilitada para este usuario")
 	}
 
-	return utils.VerifyTOTP(info.TwoFactorSecret, code), nil
+	secret, err := utils.DecryptTwoFactorSecret(info.TwoFactorSecret)
+	if err != nil {
+		return false, err
+	}
+
+	return utils.VerifyTOTP(secret, code), nil
 }
 
-// DisableTWOFA exige contraseña actual y código TOTP vigente antes de desactivar 2FA.
 func (a *UseCase) DisableTWOFA(ctx context.Context, userId uint64, password string, code string) error {
 	if userId == 0 {
 		return errorsx.BadRequest("ID de usuario inválido")
@@ -911,7 +955,9 @@ func (a *UseCase) DisableTWOFA(ctx context.Context, userId uint64, password stri
 	if !info.TwoFactorEnabled {
 		return errorsx.BadRequest("La autenticación de dos factores no está habilitada")
 	}
-	if !utils.VerifyTOTP(info.TwoFactorSecret, code) {
+
+	secret, err := utils.DecryptTwoFactorSecret(info.TwoFactorSecret)
+	if err != nil || !utils.VerifyTOTP(secret, code) || !a.consumeTOTPCode(ctx, userId, code) {
 		return errorsx.Unauthorized("Código 2FA inválido")
 	}
 

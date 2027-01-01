@@ -401,7 +401,7 @@ func (r *PostgresRepository) ListPublic(ctx context.Context, filter PublicFilter
 		baseQuery = baseQuery.Where("job_offers.job_type_id = ?", filter.TypeID)
 	}
 	if filter.MinSalary != nil && *filter.MinSalary > 0 {
-		baseQuery = baseQuery.Where("COALESCE(job_offers.salary_max, job_offers.salary_min, 0) >= ?", *filter.MinSalary)
+		baseQuery = baseQuery.Where("job_offers.show_salary = ? AND COALESCE(job_offers.salary_max, job_offers.salary_min, 0) >= ?", true, *filter.MinSalary)
 	}
 	if q := strings.TrimSpace(filter.Search); q != "" {
 		like := "%" + q + "%"

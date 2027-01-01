@@ -37,6 +37,8 @@ func parseUint64(s string) (uint64, error) {
 	return strconv.ParseUint(s, 10, 64)
 }
 
+const MaxPageSize = 100
+
 func ParsePagination(c *gin.Context) (Pagination, error) {
 	pageStr := c.DefaultQuery("page", "1")
 	pageSizeStr := c.DefaultQuery("page_size", "10")
@@ -49,6 +51,9 @@ func ParsePagination(c *gin.Context) (Pagination, error) {
 	pageSize, err := strconv.Atoi(pageSizeStr)
 	if err != nil || pageSize < 1 {
 		return Pagination{}, errors.New("parámetro 'page_size' inválido: debe ser un número entero positivo")
+	}
+	if pageSize > MaxPageSize {
+		return Pagination{}, fmt.Errorf("parámetro 'page_size' inválido: el máximo permitido es %d", MaxPageSize)
 	}
 
 	return Pagination{Page: page, PageSize: pageSize}, nil

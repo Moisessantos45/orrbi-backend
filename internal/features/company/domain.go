@@ -349,6 +349,7 @@ func NewFile(authorID uint64, slug string, path string, mimeType string, size in
 		Path:     trimmedPath,
 		MimeType: trimmedMime,
 		Size:     size,
+		IsPublic: true,
 	}, nil
 }
 

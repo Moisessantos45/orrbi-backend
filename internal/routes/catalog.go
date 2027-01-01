@@ -11,6 +11,7 @@ func CatalogRoutes(rg *gin.RouterGroup) {
 	h := catalog.NewHandler(catalogUc)
 
 	public := rg.Group("/catalogs")
+	public.Use(optionalAuthMiddleware(), optionalRoleMiddleware())
 	{
 		public.GET("/countries", h.ListCountries)
 		public.GET("/states", h.ListStates)

@@ -14,9 +14,11 @@ import (
 )
 
 const (
-	MaxSourceBytes = 1 << 20
-	CompileTimeout = 30 * time.Second
-	maxLogBytes    = 256 << 10
+	MaxSourceBytes     = 1 << 20
+	CompileTimeout     = 30 * time.Second
+	maxLogBytes        = 256 << 10
+	maxClientLogBytes  = 8 << 10
+	sandboxMemoryBytes = 512 << 20
 )
 
 type validationRule struct {
@@ -41,7 +43,9 @@ var latexRules = []validationRule{
 	makeRule(`\\(input|include|lstinputlisting|verbatiminput|includegraphics|includepdf)\s*(\[[^\]]*\])?\s*\{[^}]*\.\.`, "ruta con '..' no permitida"),
 	makeRule(`\\input\s*\|`, "pipe en input no permitido"),
 	makeRule(`\\catcode`, "catcode no permitido"),
-	makeRule(`\\csname\s*(write|immediate|openout|read|input)`, "construcción sospechosa no permitida"),
+	makeRule(`\\csname\b`, "construcción csname no permitida"),
+	makeRule(`\^\^[0-9a-fA-F]{2}`, "notación hexadecimal TeX no permitida"),
+	makeRule(`[A-Za-z]:[/\\]`, "ruta absoluta de Windows no permitida"),
 }
 
 var typstRules = []validationRule{
@@ -52,7 +56,11 @@ var typstRules = []validationRule{
 	makeRule(`@local/`, "paquetes locales no permitidos"),
 }
 
-var typstPkgRef = regexp.MustCompile(`@([A-Za-z0-9_-]+)/([A-Za-z0-9._-]*)(?::([A-Za-z0-9._-]+))?`)
+var (
+	typstPkgRef     = regexp.MustCompile(`@([A-Za-z0-9_-]+)/([^:\s"'\)\]]*)(?::([^\s"'\)\]]+))?`)
+	typstPkgNameRe  = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	typstPkgVerRe   = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
+)
 
 var (
 	semOnce  sync.Once
@@ -93,16 +101,30 @@ func typstPackageCache() string {
 }
 
 func validateTypstPackages(content string) error {
+	baseCache := typstPackageCache()
 	for _, m := range typstPkgRef.FindAllStringSubmatch(content, -1) {
 		ns, name, ver := m[1], m[2], m[3]
 		if ns != "preview" {
-			continue
+			return fmt.Errorf("espacio de paquetes @%s no permitido", ns)
 		}
 		if name == "" || ver == "" {
 			return errors.New("paquete de Typst inválido (usa @preview/nombre:versión)")
 		}
-		dir := filepath.Join(typstPackageCache(), "preview", name, ver)
-		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		if strings.Contains(name, "..") || strings.Contains(ver, "..") ||
+			strings.ContainsAny(name, `/\`) || strings.ContainsAny(ver, `/\`) ||
+			!typstPkgNameRe.MatchString(name) || !typstPkgVerRe.MatchString(ver) {
+			return errors.New("nombre o versión de paquete Typst inválido")
+		}
+		if baseCache == "" {
+			return fmt.Errorf("paquete @preview/%s:%s no está instalado en el servidor", name, ver)
+		}
+		dir := filepath.Join(baseCache, "preview", name, ver)
+		absBase, errBase := filepath.Abs(baseCache)
+		absDir, errDir := filepath.Abs(dir)
+		if errBase != nil || errDir != nil || !strings.HasPrefix(absDir, absBase+string(filepath.Separator)) {
+			return errors.New("ruta de paquete Typst inválida")
+		}
+		if st, err := os.Stat(absDir); err != nil || !st.IsDir() {
 			return fmt.Errorf("paquete @preview/%s:%s no está instalado en el servidor", name, ver)
 		}
 	}
@@ -179,6 +201,26 @@ func compilerArgs(engine string, jobDir string, srcName string) ([]string, error
 	}
 }
 
+func sanitizeCompileLog(raw string, jobDir string) string {
+	cleaned := raw
+	if jobDir != "" {
+		cleaned = strings.ReplaceAll(cleaned, jobDir, "<workspace>")
+		cleaned = strings.ReplaceAll(cleaned, filepath.ToSlash(jobDir), "<workspace>")
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		cleaned = strings.ReplaceAll(cleaned, home, "<home>")
+		cleaned = strings.ReplaceAll(cleaned, filepath.ToSlash(home), "<home>")
+	}
+	if tmp := os.TempDir(); tmp != "" {
+		cleaned = strings.ReplaceAll(cleaned, tmp, "<tmp>")
+		cleaned = strings.ReplaceAll(cleaned, filepath.ToSlash(tmp), "<tmp>")
+	}
+	if len(cleaned) > maxClientLogBytes {
+		cleaned = cleaned[:maxClientLogBytes] + "\n...[log truncado]"
+	}
+	return cleaned
+}
+
 func RunCompiler(parentCtx context.Context, engine string, jobDir string, srcName string) (string, error) {
 	release, err := acquireCompilerSlot(parentCtx, engine)
 	if err != nil {
@@ -189,5 +231,6 @@ func RunCompiler(parentCtx context.Context, engine string, jobDir string, srcNam
 	ctx, cancel := context.WithTimeout(parentCtx, CompileTimeout)
 	defer cancel()
 
-	return runCompilerOS(ctx, engine, jobDir, srcName)
+	rawLog, err := runCompilerOS(ctx, engine, jobDir, srcName)
+	return sanitizeCompileLog(rawLog, jobDir), err
 }

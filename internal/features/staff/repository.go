@@ -45,6 +45,22 @@ func (r *PostgresRepository) GetAuthRoleByID(ctx context.Context, authID uint64)
 	return roleName, nil
 }
 
+func (r *PostgresRepository) GetAuthEmailByID(ctx context.Context, authID uint64) (string, error) {
+	var email string
+	err := r.db.WithContext(ctx).
+		Model(&models.Auth{}).
+		Select("email").
+		Where("id = ? AND deleted_at IS NULL", authID).
+		Take(&email).Error
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return "", nil
+		}
+		return "", helper.TranslateDBError(err)
+	}
+	return email, nil
+}
+
 func (r *PostgresRepository) ExistsByEmail(ctx context.Context, email string) (bool, error) {
 	var count int64
 	err := r.db.WithContext(ctx).
@@ -515,6 +531,20 @@ func (r *PostgresRepository) GetCompanyMemberAuthIDs(ctx context.Context, compan
 		return nil, helper.TranslateDBError(err)
 	}
 	return ids, nil
+}
+
+func (r *PostgresRepository) GetCompanyMemberEmails(ctx context.Context, companyID uint64) ([]string, error) {
+	emails := make([]string, 0)
+	err := r.db.WithContext(ctx).
+		Table("company_members").
+		Select("auths.email").
+		Joins("JOIN auths ON auths.id = company_members.auth_id AND auths.deleted_at IS NULL").
+		Where("company_members.company_id = ? AND company_members.deleted_at IS NULL", companyID).
+		Pluck("auths.email", &emails).Error
+	if err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	return emails, nil
 }
 
 func (r *PostgresRepository) GetCompanyNotificationContact(ctx context.Context, companyID uint64) (string, string, error) {

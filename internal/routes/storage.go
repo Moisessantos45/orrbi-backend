@@ -20,7 +20,12 @@ func StorageRoutes(rg *gin.RouterGroup) {
 	protected := rg.Group("/storage")
 	protected.Use(middleware.StorageAuthMiddleware(maker, config.Rdb))
 	{
-		protected.GET("/:slug", h.GetBySlug)
-		protected.DELETE("/:slug", h.DeleteBySlug)
+		protected.GET("/:slug", h.GetBySlugPrivate)
+	}
+
+	mutations := rg.Group("/storage")
+	mutations.Use(authMiddleware())
+	{
+		mutations.DELETE("/:slug", h.DeleteBySlug)
 	}
 }

@@ -350,6 +350,7 @@ func (r *PostgresRepository) GetCompanyIDByMemberAuthID(ctx context.Context, aut
 		Table("company_members").
 		Select("company_members.company_id").
 		Joins("JOIN companies ON companies.id = company_members.company_id AND companies.deleted_at IS NULL").
+		Joins("JOIN status_companies ON status_companies.id = companies.status_company_id AND status_companies.name = 'aprobada'").
 		Where("company_members.auth_id = ? AND company_members.active = ? AND company_members.deleted_at IS NULL", authID, true).
 		Take(&companyID).Error
 	if err != nil {
@@ -365,8 +366,9 @@ func (r *PostgresRepository) GetOfferAudienceByID(ctx context.Context, jobOfferI
 	var snap OfferAudienceSnapshot
 	err := r.db.WithContext(ctx).
 		Table("job_offers").
-		Select("id, company_id, for_students, for_graduates, for_externals").
-		Where("id = ? AND deleted_at IS NULL", jobOfferID).
+		Select("job_offers.id, job_offers.company_id, job_offers.for_students, job_offers.for_graduates, job_offers.for_externals").
+		Joins("JOIN status_job_offers sjo ON sjo.id = job_offers.status_job_offer_id AND sjo.name = ?", StatusJobOfferPublished).
+		Where("job_offers.id = ? AND job_offers.deleted_at IS NULL AND job_offers.expiration_date >= CURRENT_DATE", jobOfferID).
 		Find(&snap).Error
 	if err != nil {
 		return nil, helper.TranslateDBError(err)
@@ -596,6 +598,7 @@ func (r *PostgresRepository) GetMatchExplanationRaw(ctx context.Context, authID 
 		job_offers.job_type_id AS offer_job_type_id,
 		job_offers.salary_min AS offer_salary_min,
 		job_offers.salary_max AS offer_salary_max,
+		job_offers.show_salary,
 		cm.preferred_modality_id,
 		cm.preferred_job_type_id,
 		cm.expected_salary,
@@ -657,6 +660,7 @@ func (r *PostgresRepository) GetMatchExplanationRaw(ctx context.Context, authID 
 		Table("job_offers").
 		Select(selectSQL, authID, authID, authID, authID, authID, authID).
 		Joins("JOIN companies ON companies.id = job_offers.company_id").
+		Joins("JOIN status_job_offers sjo ON sjo.id = job_offers.status_job_offer_id AND sjo.name = ?", StatusJobOfferPublished).
 		Joins("LEFT JOIN candidate_matches cm ON cm.auth_id = ?", authID).
 		Joins("LEFT JOIN job_offer_vectors jov ON jov.job_offer_id = job_offers.id").
 		Where("job_offers.id = ? AND job_offers.deleted_at IS NULL", jobOfferID).

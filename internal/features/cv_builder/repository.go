@@ -159,6 +159,22 @@ func (r *PostgresRepository) GetCandidateCVData(ctx context.Context, authID uint
 	return &data, nil
 }
 
+func (r *PostgresRepository) GetAuthEmailByID(ctx context.Context, authID uint64) (string, error) {
+	var email string
+	err := r.db.WithContext(ctx).
+		Model(&models.Auth{}).
+		Select("email").
+		Where("id = ? AND deleted_at IS NULL", authID).
+		Take(&email).Error
+	if err != nil {
+		if helper.TranslateDBError(err) == errorsx.ErrNotFound {
+			return "", nil
+		}
+		return "", helper.TranslateDBError(err)
+	}
+	return email, nil
+}
+
 func (r *PostgresRepository) CreateFile(ctx context.Context, file *models.File) error {
 	if err := r.db.WithContext(ctx).Create(file).Error; err != nil {
 		return helper.TranslateDBError(err)

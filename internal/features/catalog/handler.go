@@ -34,7 +34,11 @@ func parseOptionalUintQuery(c *gin.Context, name string) (uint64, bool) {
 
 func parseIncludeInactive(c *gin.Context) bool {
 	v := strings.ToLower(strings.TrimSpace(c.Query("include_inactive")))
-	return v == "true" || v == "1"
+	if v != "true" && v != "1" {
+		return false
+	}
+	role := strings.ToLower(strings.TrimSpace(c.GetString("userRole")))
+	return role == "admin" || role == "manager" || role == "coordinator"
 }
 
 func (h *Handler) ListCountries(c *gin.Context) {

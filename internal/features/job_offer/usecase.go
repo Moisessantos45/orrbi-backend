@@ -370,6 +370,24 @@ func (uc *UseCase) Close(ctx context.Context, authID uint64, offerID uint64, inp
 	})
 }
 
+func (uc *UseCase) isPrivilegedOfferViewer(ctx context.Context, viewerAuthID uint64, companyID uint64) (bool, error) {
+	if viewerAuthID == 0 {
+		return false, nil
+	}
+	role, err := uc.repo.GetAuthRoleByID(ctx, viewerAuthID)
+	if err != nil {
+		return false, err
+	}
+	if IsStaffRole(role) {
+		return true, nil
+	}
+	membership, err := uc.repo.GetCompanyMembershipByAuthID(ctx, viewerAuthID)
+	if err != nil {
+		return false, err
+	}
+	return membership != nil && membership.CompanyID == companyID, nil
+}
+
 func (uc *UseCase) GetByID(ctx context.Context, offerID uint64, viewerAuthID uint64) (*JobOfferDetailResponse, error) {
 	if offerID == 0 {
 		return nil, errorsx.BadRequest("ID de vacante inválido")
@@ -382,6 +400,23 @@ func (uc *UseCase) GetByID(ctx context.Context, offerID uint64, viewerAuthID uin
 	if detail == nil {
 		return nil, errorsx.NotFound("Vacante no encontrada")
 	}
+
+	privileged, err := uc.isPrivilegedOfferViewer(ctx, viewerAuthID, detail.CompanyID)
+	if err != nil {
+		return nil, err
+	}
+	if !privileged {
+		if detail.Status == nil || detail.Status.Name != StatusJobOfferPublished {
+			return nil, errorsx.NotFound("Vacante no encontrada")
+		}
+		detail.ReviewNotes = ""
+		detail.ReviewedAt = nil
+		if !detail.ShowSalary {
+			detail.SalaryMin = nil
+			detail.SalaryMax = nil
+		}
+	}
+
 	if detail.Company != nil && detail.Company.LogoSlug != "" {
 		detail.Company.LogoURL = utils.BuildEvidenceURL(detail.Company.LogoSlug)
 	}
@@ -409,6 +444,12 @@ func (uc *UseCase) ListPublic(ctx context.Context, filter PublicFilter) (*Pagina
 	}
 
 	attachLogoURLs(items)
+	for i := range items {
+		if !items[i].ShowSalary {
+			items[i].SalaryMin = nil
+			items[i].SalaryMax = nil
+		}
+	}
 
 	return &PaginatedJobOffers{
 		Data: items,
@@ -649,9 +690,25 @@ func (uc *UseCase) ListApprovalLogsForCompany(ctx context.Context, authID uint64
 	return uc.listApprovalLogsPaginated(ctx, offerID, page, pageSize)
 }
 
-func (uc *UseCase) GetSkills(ctx context.Context, offerID uint64) ([]JobOfferSkillDetail, error) {
+func (uc *UseCase) GetSkills(ctx context.Context, offerID uint64, viewerAuthID uint64) ([]JobOfferSkillDetail, error) {
 	if offerID == 0 {
 		return nil, errorsx.BadRequest("ID de vacante inválido")
+	}
+	state, err := uc.repo.GetOfferStateByID(ctx, offerID)
+	if err != nil {
+		return nil, err
+	}
+	if state == nil {
+		return nil, errorsx.NotFound("Vacante no encontrada")
+	}
+	if state.StatusName != StatusJobOfferPublished {
+		privileged, err := uc.isPrivilegedOfferViewer(ctx, viewerAuthID, state.CompanyID)
+		if err != nil {
+			return nil, err
+		}
+		if !privileged {
+			return nil, errorsx.NotFound("Vacante no encontrada")
+		}
 	}
 	return uc.repo.GetSkillsByOfferID(ctx, offerID)
 }
@@ -685,9 +742,25 @@ func (uc *UseCase) RemoveSkill(ctx context.Context, authID uint64, offerID uint6
 	return nil
 }
 
-func (uc *UseCase) GetLanguages(ctx context.Context, offerID uint64) ([]JobOfferLanguageDetail, error) {
+func (uc *UseCase) GetLanguages(ctx context.Context, offerID uint64, viewerAuthID uint64) ([]JobOfferLanguageDetail, error) {
 	if offerID == 0 {
 		return nil, errorsx.BadRequest("ID de vacante inválido")
+	}
+	state, err := uc.repo.GetOfferStateByID(ctx, offerID)
+	if err != nil {
+		return nil, err
+	}
+	if state == nil {
+		return nil, errorsx.NotFound("Vacante no encontrada")
+	}
+	if state.StatusName != StatusJobOfferPublished {
+		privileged, err := uc.isPrivilegedOfferViewer(ctx, viewerAuthID, state.CompanyID)
+		if err != nil {
+			return nil, err
+		}
+		if !privileged {
+			return nil, errorsx.NotFound("Vacante no encontrada")
+		}
 	}
 	return uc.repo.GetLanguagesByOfferID(ctx, offerID)
 }

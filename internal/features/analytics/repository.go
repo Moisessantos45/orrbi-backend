@@ -42,6 +42,7 @@ func (r *PostgresRepository) GetCompanyIDByMemberAuthID(ctx context.Context, aut
 		Table("company_members").
 		Select("company_members.company_id").
 		Joins("JOIN companies ON companies.id = company_members.company_id AND companies.deleted_at IS NULL").
+		Joins("JOIN status_companies ON status_companies.id = companies.status_company_id AND status_companies.name = 'aprobada'").
 		Where("company_members.auth_id = ? AND company_members.active = ? AND company_members.deleted_at IS NULL", authID, true).
 		Take(&companyID).Error
 	if err != nil {

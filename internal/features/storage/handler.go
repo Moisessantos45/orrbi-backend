@@ -39,10 +39,6 @@ func (h *Handler) GetBySlugPublic(c *gin.Context) {
 
 	file, err := h.uc.GetBySlugPublic(c.Request.Context(), slug)
 	if err != nil {
-		if err == ErrFileNotFound || err == ErrFileIsPrivate {
-			helper.RespondError(c, ErrFileNotFound)
-			return
-		}
 		helper.RespondError(c, err)
 		return
 	}
@@ -62,15 +58,15 @@ func (h *Handler) GetBySlugPrivate(c *gin.Context) {
 
 	file, err := h.uc.GetBySlugPrivate(c.Request.Context(), authID, fileId)
 	if err != nil {
-		if err == ErrFileNotFound || err == ErrUnauthorizedFile {
-			helper.RespondError(c, ErrFileNotFound)
-			return
-		}
 		helper.RespondError(c, err)
 		return
 	}
 
-	c.Header("Cache-Control", "public, max-age=3600")
+	if file.IsPublic {
+		c.Header("Cache-Control", "public, max-age=3600")
+	} else {
+		c.Header("Cache-Control", "private, no-store")
+	}
 	utils.ServeFileSecurely(c, file.Path, "")
 }
 
@@ -85,10 +81,6 @@ func (h *Handler) DeleteBySlug(c *gin.Context) {
 
 	err = h.uc.Delete(c.Request.Context(), authID, fileId)
 	if err != nil {
-		if err == ErrFileNotFound || err == ErrUnauthorizedFile {
-			helper.RespondError(c, ErrFileNotFound)
-			return
-		}
 		helper.RespondError(c, err)
 		return
 	}

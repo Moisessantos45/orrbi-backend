@@ -2,15 +2,16 @@ package storage
 
 import (
 	"context"
-	"errors"
 	"orrbi/internal/models"
+	"orrbi/internal/shared/errorsx"
 )
 
 var (
-	ErrFileNotFound     = errors.New("file not found")
-	ErrInvalidFile      = errors.New("invalid file")
-	ErrFileIsPrivate    = errors.New("file is private")
-	ErrUnauthorizedFile = errors.New("unauthorized to access this file")
+	ErrFileNotFound     = errorsx.NotFound("Archivo no encontrado")
+	ErrInvalidFile      = errorsx.BadRequest("Archivo inválido")
+	ErrFileIsPrivate    = errorsx.Forbidden("El archivo es privado")
+	ErrUnauthorizedFile = errorsx.Forbidden("No autorizado para acceder a este archivo")
+	ErrFileInUse        = errorsx.Conflict("El archivo no puede eliminarse porque está asociado a una o más postulaciones")
 )
 
 type FileInfoBasic struct {
@@ -20,6 +21,7 @@ type FileInfoBasic struct {
 }
 
 type FileDeleteInfo struct {
+	ID       uint64 `gorm:"column:id"`
 	AuthorID uint64 `gorm:"column:author_id"`
 	Path     string `gorm:"column:path"`
 }
@@ -33,6 +35,8 @@ type Repository interface {
 	WithTransaction(fn func(repo *PostgresRepository) error) error
 	GetBySlug(ctx context.Context, slug string) (*models.File, error)
 	GetDeleteInfoBySlug(ctx context.Context, slug string) (*FileDeleteInfo, error)
+	CanAccessPrivateFile(ctx context.Context, authID uint64, fileID uint64, authorID uint64) (bool, error)
+	IsFileReferencedInPostulations(ctx context.Context, fileID uint64) (bool, error)
 	Delete(ctx context.Context, slug string) error
 }
 
